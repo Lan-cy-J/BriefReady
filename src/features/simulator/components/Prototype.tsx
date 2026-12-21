@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from "react";
 import {
+  Check,
+  ArrowRight,
   Package,
   CalendarDays,
   CreditCard,
@@ -88,6 +90,7 @@ function Journey({ alternative, context }: Props) {
               aria-pressed={data[key] === value}
               onClick={() => set({ ...data, [key]: value })}
             >
+              {data[key] === value && <Check aria-hidden="true" />}
               {value}
             </Button>
           ))}
@@ -106,9 +109,9 @@ function Journey({ alternative, context }: Props) {
   const item = detail("item"),
     session = detail("session");
   const dates = () =>
-    choices("day", "Sample dates", ["Mon 12", "Tue 13", "Wed 14"]);
+    choices("day", "Choose a day", ["Mon 12", "Tue 13", "Wed 14"]);
   const times = () =>
-    choices("time", "Available times", ["09:00", "11:30", "16:00"]);
+    choices("time", "Choose a time", ["09:00", "11:30", "16:00"]);
   const schedule = (
     <>
       <div className={styles.line}>
@@ -231,7 +234,9 @@ function Journey({ alternative, context }: Props) {
         {summary}
         <div className={styles.line}>
           <Clock />
-          Awaiting {step.props.reviewer ?? "staff"} review
+          {last && has("booking_form", "calendar")
+            ? "Your place is only confirmed once the trainer accepts."
+            : "Waiting for " + (step.props.reviewer ?? "staff") + " approval."}
         </div>
       </>
     ),
@@ -239,7 +244,9 @@ function Journey({ alternative, context }: Props) {
       <>
         <div className={styles.line}>
           <CheckCircle />
-          Demo complete
+          {has("booking_form", "calendar")
+            ? "Your place is confirmed in this demo."
+            : "Demo complete"}
         </div>
         {summary}
         {has("payment_screen") && <div>{data.payment}</div>}
@@ -295,12 +302,14 @@ function Journey({ alternative, context }: Props) {
     <section className={styles.stage} aria-label="Workflow preview">
       <div className={styles.bar}>
         <span className="label blue">
-          Preview · {index + 1} / {steps.length}
+          Demo · Step {index + 1} of {steps.length}
         </span>
-        <Button variant="ghost" size="sm" onClick={reset}>
-          <RotateCcw />
-          Reset
-        </Button>
+        {!last && (
+          <Button variant="ghost" size="sm" onClick={reset}>
+            <RotateCcw />
+            Reset
+          </Button>
+        )}
       </div>
       <progress
         value={index + 1}
@@ -319,13 +328,13 @@ function Journey({ alternative, context }: Props) {
           Back
         </Button>
         <Button
-          variant="outline"
+          variant="default"
           onClick={() => (last ? reset() : visit([...history, next]))}
         >
           {step.availableActions[0]}
+          {last ? <RotateCcw /> : <ArrowRight />}
         </Button>
       </div>
-      <small>Practice only. Use sample details. Nothing is submitted.</small>
     </section>
   );
 }

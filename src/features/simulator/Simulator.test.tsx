@@ -82,8 +82,9 @@ it("retains preview edits on back, clears on reset and context change", () => {
 it("compares, switches and dismisses with Escape without approval", () => {
   const p = props();
   const { rerender } = render(<Simulator {...p} />);
-  fireEvent.click(screen.getByText("Compare scope across workflows"));
+  click("Compare & review");
   expect(within(screen.getByRole("table")).getByText("high")).toBeTruthy();
+  click("Back to preview");
   click("Add to cart");
   fireEvent.click(screen.getByRole("button", { name: /Payment link/ }));
   expect(p.onSelect).toHaveBeenCalledExactlyOnceWith("link");
@@ -96,6 +97,7 @@ it("compares, switches and dismisses with Escape without approval", () => {
 it("requires explicit approval and guards repeated clicks", () => {
   const p = props();
   render(<Simulator {...p} />);
+  click("Compare & review");
   click("Approve workflow");
   click("Approve workflow");
   expect(p.onApprove).toHaveBeenCalledTimes(1);
@@ -115,7 +117,7 @@ it("rejects bad targets, unsafe props, duplicate steps and missing selections", 
   const p = props();
   render(<Simulator {...p} alternativeId="unknown" />);
   expect(screen.getByRole("alert")).toBeTruthy();
-  click("Approve workflow");
+  expect(screen.queryByRole("button", { name: "Approve workflow" })).toBeNull();
   expect(p.onApprove).not.toHaveBeenCalled();
 });
 it("renders additional screen families from configuration and reflects local choices", () => {
@@ -192,6 +194,7 @@ it("isolates real store previews and restores edited checklist items across swit
   click("Cancel");
   expect(current()).toEqual(before);
   cartPreview();
+  click("Compare & review");
   click("Approve workflow");
   expect(current().revision).toBe(before.revision + 1);
   const item = current().deliverables.find((d) => d.alternativeId === "cart")!;
@@ -199,14 +202,38 @@ it("isolates real store previews and restores edited checklist items across swit
   store().updateDeliverable(item.id, "Edited basket");
   render(<Host />);
   click("Open");
+  click("Compare & review");
   click("Approve workflow");
   expect(
     current().deliverables.find((d) => d.id === item.id)?.includedInScope,
   ).toBe(false);
   cartPreview();
+  click("Compare & review");
   click("Approve workflow");
   expect(current().deliverables.find((d) => d.id === item.id)).toMatchObject({
     title: "Edited basket",
     includedInScope: true,
   });
+});
+it("keeps the booking selection while reviewing and moves keyboard focus to the new view", () => {
+  const p = {
+    ...props(),
+    simulation: booking,
+    alternativeId: booking.alternatives[0].id,
+  };
+  render(<Simulator {...p} />);
+  click("Tue 13");
+  click("11:30");
+  click("Reserve");
+  expect(screen.queryByRole("button", { name: "Approve workflow" })).toBeNull();
+  click("Compare & review");
+  expect(document.activeElement?.textContent).toBe(
+    "What changes in the brief?",
+  );
+  click("Back to preview");
+  expect(document.activeElement?.textContent).toBe(
+    "How should customers book?",
+  );
+  expect(screen.getByText(/Tue 13 · 11:30/)).toBeTruthy();
+  expect(p.onApprove).not.toHaveBeenCalled();
 });

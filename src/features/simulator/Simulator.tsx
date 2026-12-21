@@ -1,5 +1,13 @@
 "use client";
-import { Fragment, useRef } from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Circle,
+  CircleCheck,
+  Columns2,
+  Check,
+} from "lucide-react";
+import { useRef, useState, useLayoutEffect } from "react";
 import type { Simulation } from "@/shared/contracts";
 import {
   Dialog,
@@ -45,6 +53,23 @@ function Review({
   const unique =
     new Set(s.alternatives.map((x) => x.id)).size === s.alternatives.length;
   const selected = unique && a && valid.includes(a) ? a : undefined;
+  const [reviewing, setReviewing] = useState(false);
+  const review = reviewing && !!selected;
+  const title = useRef<HTMLHeadingElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const previous = useRef(review);
+  useLayoutEffect(() => {
+    if (previous.current === review) return;
+    previous.current = review;
+    if (panel.current) panel.current.scrollTop = 0;
+    title.current?.focus({ preventScroll: true });
+  }, [review]);
+  const prompt =
+    s.simulationType === "booking"
+      ? "How should customers book?"
+      : s.simulationType === "payment"
+        ? "How should customers pay?"
+        : s.title;
   return (
     <Dialog
       open
@@ -52,124 +77,167 @@ function Review({
         if (!open) onClose();
       }}
     >
-      <DialogContent className={"sim " + styles.dialog}>
-        <div className="label blue">Workflow review · {s.requirementId}</div>
-        <DialogTitle>{s.title}</DialogTitle>
-        <DialogDescription>{s.description}</DialogDescription>
-        <div className="options">
-          {unique &&
-            s.alternatives.map((x) => (
-              <button
-                className={styles.option}
-                key={x.id}
-                disabled={!valid.includes(x)}
-                aria-pressed={selected === x}
+      <DialogContent className={styles.dialog}>
+        <header>
+          <div className="label blue">
+            {s.requirementId} /{" "}
+            {review ? "Review your choice" : "Interactive demo"}
+          </div>
+          <DialogTitle ref={title} tabIndex={-1}>
+            {review ? "What changes in the brief?" : prompt}
+          </DialogTitle>
+          <DialogDescription>
+            {review
+              ? "Compare the work involved. Only the selected option will be saved."
+              : "Choose an option and try it with sample details. Your brief stays unchanged."}
+          </DialogDescription>
+        </header>
+        <div className={styles.panel} ref={panel}>
+          <div hidden={review}>
+            <div className={styles.layout}>
+              <div
+                role="group"
+                aria-label="Workflow options"
+                className={styles.list}
+              >
+                {unique &&
+                  s.alternatives.map((x) => {
+                    const active = x === selected;
+                    const Icon = active ? CircleCheck : Circle;
+                    return (
+                      <button
+                        key={x.id}
+                        className={styles.option}
+                        disabled={!valid.includes(x)}
+                        aria-pressed={active}
+                        onClick={() => {
+                          if (!active) onSelect(x.id);
+                        }}
+                      >
+                        <Icon size={20} aria-hidden="true" />
+                        <span>
+                          <strong>{x.title}</strong>
+                          <span>
+                            {valid.includes(x)
+                              ? x.description
+                              : "Preview unavailable"}
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                {selected && (
+                  <div className={styles.hint} role="status">
+                    Previewing <strong>{selected.title}</strong>
+                  </div>
+                )}
+              </div>
+              {selected ? (
+                <Prototype
+                  key={selected.id}
+                  alternative={selected}
+                  context={s.projectContext}
+                />
+              ) : (
+                <p role="alert">
+                  Preview unavailable. Choose a different option or close this
+                  window.
+                </p>
+              )}
+            </div>
+          </div>
+          {review && selected && (
+            <div className={styles.comparison}>
+              <table aria-label="Workflow comparison">
+                <thead>
+                  <tr>
+                    <th scope="col">Project scope</th>
+                    {valid.map((x) => (
+                      <th scope="col" key={x.id} data-active={x === selected}>
+                        {x.title}
+                        {x === selected && <span>Selected</span>}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {(
+                    [["complexity", "Build complexity"], ...labels] as const
+                  ).map(([key, label]) => {
+                    if (
+                      key !== "complexity" &&
+                      !valid.some((x) => x.scopeImpact[key].length)
+                    )
+                      return null;
+                    return (
+                      <tr key={key}>
+                        <th scope="row">{label}</th>
+                        {valid.map((x) => (
+                          <td key={x.id} data-active={x === selected}>
+                            <strong aria-hidden="true">
+                              {x.title}
+                              {x === selected ? " (selected)" : ""}
+                            </strong>
+                            {key === "complexity" ? (
+                              x.scopeImpact[key]
+                            ) : x.scopeImpact[key].length ? (
+                              <ul>
+                                {x.scopeImpact[key].map((v, i) => (
+                                  <li key={i}>{v}</li>
+                                ))}
+                              </ul>
+                            ) : (
+                              "None listed"
+                            )}
+                          </td>
+                        ))}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+        <footer>
+          {review && selected ? (
+            <>
+              <div className={styles.decision}>
+                <strong>Approve “{selected.proposedDecision}”?</strong> This
+                updates your brief, checklist and follow-up questions.
+              </div>
+              <Button variant="ghost" onClick={() => setReviewing(false)}>
+                <ArrowLeft />
+                Back to preview
+              </Button>
+              <Button
                 onClick={() => {
-                  if (x !== selected) onSelect(x.id);
+                  if (!submitted.current) {
+                    submitted.current = true;
+                    onApprove();
+                  }
                 }}
               >
-                <strong>{x.title}</strong>
-                <span className="label">
-                  {valid.includes(x)
-                    ? x.scopeImpact.complexity + " complexity"
-                    : "Preview unavailable"}
-                </span>
-                <span>{x.description}</span>
-              </button>
-            ))}
-        </div>
-        {selected ? (
-          <>
-            <div className="preview">
-              <Prototype
-                key={selected.id}
-                alternative={selected}
-                context={s.projectContext}
-              />
-              <section>
-                <h2>Proposed scope</h2>
-                <dl>
-                  {labels.map(
-                    ([key, label]) =>
-                      selected.scopeImpact[key].length > 0 && (
-                        <Fragment key={key}>
-                          <dt>{label}</dt>
-                          {selected.scopeImpact[key].map((value, i) => (
-                            <dd key={i}>{value}</dd>
-                          ))}
-                        </Fragment>
-                      ),
-                  )}
-                </dl>
-              </section>
-            </div>
-            {valid.length > 1 && (
-              <details>
-                <summary>Compare scope across workflows</summary>
-                <table>
-                  <thead>
-                    <tr>
-                      <th scope="col">Scope</th>
-                      {valid.map((x) => (
-                        <th scope="col" key={x.id}>
-                          {x.title}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {([["complexity", "Complexity"], ...labels] as const).map(
-                      ([key, label]) => (
-                        <tr key={key}>
-                          <th scope="row">{label}</th>
-                          {valid.map((x) => (
-                            <td data-option={x.title} key={x.id}>
-                              {key === "complexity"
-                                ? x.scopeImpact[key]
-                                : x.scopeImpact[key].join(" · ") ||
-                                  "None listed"}
-                            </td>
-                          ))}
-                        </tr>
-                      ),
-                    )}
-                  </tbody>
-                </table>
-              </details>
-            )}
-          </>
-        ) : (
-          <p role="alert">
-            This workflow cannot be previewed safely. Choose another option or
-            close the preview.
-          </p>
-        )}
-        <footer>
-          <div>
-            {selected && (
-              <>
-                <strong>Approve “{selected.proposedDecision}”?</strong>
-                <p className="muted">
-                  Approval saves this decision and updates the checklist and
-                  follow-up questions.
-                </p>
-              </>
-            )}
-          </div>
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            disabled={!selected}
-            onClick={() => {
-              if (selected && !submitted.current) {
-                submitted.current = true;
-                onApprove();
-              }
-            }}
-          >
-            Approve workflow
-          </Button>
+                <Check />
+                Approve workflow
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button variant="ghost" onClick={onClose}>
+                Cancel
+              </Button>
+              <Button
+                variant="outline"
+                disabled={!selected}
+                onClick={() => setReviewing(true)}
+              >
+                <Columns2 />
+                {valid.length > 1 ? "Compare & review" : "Review changes"}
+                <ArrowRight />
+              </Button>
+            </>
+          )}
         </footer>
       </DialogContent>
     </Dialog>
