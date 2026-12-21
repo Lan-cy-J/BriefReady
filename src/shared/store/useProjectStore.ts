@@ -8,7 +8,10 @@ import {
   type ClarificationResult,
   type ScopeImpact,
 } from "@/shared/contracts";
-import { intelligenceClient } from "@/shared/services/intelligenceClient";
+import {
+  AnalysisFailure,
+  intelligenceClient,
+} from "@/shared/services/intelligenceClient";
 import { answer } from "@/shared/domain/decisions";
 import { reconcile } from "@/shared/domain/dependencies";
 import { activeProject } from "./selectors";
@@ -155,14 +158,17 @@ export const useProjectStore = create<Store>((set, get) => {
         b.updatedAt.localeCompare(a.updatedAt),
       ),
     async analyseRequest(originalRequest) {
+      if (get().ui.loading) return;
       ui({ loading: true, currentError: undefined });
       try {
         return createProject(
           await intelligenceClient.analyseRequest({ originalRequest }),
         );
-      } catch {
+      } catch (error) {
         get().setAnalysisError(
-          "Analysis unavailable. Check demo mode and try again.",
+          error instanceof AnalysisFailure
+            ? error.message
+            : "Analysis unavailable. Please try again.",
         );
       }
     },
