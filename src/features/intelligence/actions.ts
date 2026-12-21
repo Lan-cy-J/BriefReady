@@ -9,29 +9,58 @@ import {
   type IntelligenceClient,
 } from "@/shared/contracts";
 import { mock } from "./mock";
-function provider(): IntelligenceClient {
-  if ((process.env.AI_MODE ?? "mock") !== "mock")
-    throw Error("Live analysis is not configured.");
-  return mock;
+import { AnalysisError, messages } from "./errors";
+async function provider(): Promise<IntelligenceClient> {
+  switch (process.env.AI_MODE ?? "mock") {
+    case "mock":
+      return mock;
+    case "live":
+      return (await import("./groq/provider")).live;
+    default:
+      throw new AnalysisError("mode");
+  }
+}
+// Expected errors must survive production Server Action error redaction.
+export async function submitAnalysis(
+  input: Parameters<IntelligenceClient["analyseRequest"]>[0],
+) {
+  const parsed = analysisInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: messages.input } as const;
+  try {
+    const data = analysisResult.parse(
+      await (await provider()).analyseRequest(parsed.data),
+    );
+    if (data.originalRequest !== parsed.data.originalRequest)
+      throw new AnalysisError("invalid");
+    return { ok: true, data } as const;
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        error instanceof AnalysisError ? error.message : messages.unavailable,
+    } as const;
+  }
 }
 export async function analyseRequest(
   input: Parameters<IntelligenceClient["analyseRequest"]>[0],
 ) {
-  return analysisResult.parse(
-    await provider().analyseRequest(analysisInput.parse(input)),
-  );
+  const result = await submitAnalysis(input);
+  if (!result.ok) throw Error(result.error);
+  return result.data;
 }
 export async function clarifyRequirement(
   input: Parameters<IntelligenceClient["clarifyRequirement"]>[0],
 ) {
   return clarificationResult.parse(
-    await provider().clarifyRequirement(clarificationInput.parse(input)),
+    await (
+      await provider()
+    ).clarifyRequirement(clarificationInput.parse(input)),
   );
 }
 export async function generateSimulation(
   input: Parameters<IntelligenceClient["generateSimulation"]>[0],
 ) {
   return simulationResult.parse(
-    await provider().generateSimulation(simulationInput.parse(input)),
+    await (await provider()).generateSimulation(simulationInput.parse(input)),
   );
 }
