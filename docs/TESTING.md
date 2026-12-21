@@ -8,3 +8,7 @@ Run npm run lint, npm run typecheck, npm test and npm run build. Start npm run d
 5. Check keyboard focus, mobile panels, overflow, console, browser back, reduced motion and request limits. Try corrupted data only in an isolated test profile.
 
 Fixture tests parse all examples, validate slices, IDs, weights and conditional references. Add regression tests with each new workflow and migration.
+
+Run the above fixture walkthrough in mock mode. Run `npm test -- src/features/intelligence` for offline SDK transport and mapping tests. They use scripted outputs and cannot establish semantic accuracy.
+
+For optional live evaluation use synthetic inputs from cases A–E in analysis.test.ts. Check that vague style and urgency remain open, no payments means excluded, design revisions and formats survive, Uber does not imply all its features and embedded instructions cannot approve scope. Inspect exact highlights, questions, clarity, editing, copied text and reload. Verify missing-key recovery by restarting live mode without credentials. Limit calls to conserve quota.

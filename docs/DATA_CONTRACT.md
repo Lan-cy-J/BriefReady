@@ -2,7 +2,7 @@
 The schema appendix reproduces the source at handoff. Fields are required unless optional() or ? appears. Timestamps are ISO strings, IDs are project-local except project IDs, and relations use IDs. Store signatures use Select for one ID or string, Edit for ID plus value, and return void unless indicated. Read selectors from src/shared/store/selectors.ts.
 
 ## Examples
-- analyseRequest({originalRequest: samples.bakery}) → Promise<Project>. A validated template receives a fresh UUID on insertion. An unrelated request returns an empty manual project.
+- analyseRequest({originalRequest: samples.bakery}) → Promise<Project>. In mock mode unrelated requests return empty manual projects. Live mode analyses all input with Groq. The store allocates a fresh UUID on insertion in both modes.
 - locate("cake cake","cake",1) → {source:"originalRequest",quote:"cake",startIndex:5,endIndex:9}. Offsets are UTF-16, start inclusive and end exclusive. Preserve source and evidence across reviewer edits.
 - clarifyRequirement({questionId:"Q-06",requirementId:"R-06",answer:"Flexible launch"}) → the same fields with newQuestions, deactivate, proposals, risks and proposedDeliverables arrays. The mock returns empty arrays. Apply only after user confirmation. Proposed deliverables stay outside scope.
 - generateSimulation({originalRequest:samples.bakery,questionId:"Q-07"}) → payment configuration S-01. See src/shared/fixtures/bakery.ts for full examples.
