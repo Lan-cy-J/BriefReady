@@ -1,0 +1,73 @@
+import { fixture } from "./create";
+export const branding = fixture(
+  "branding",
+  "Coffee brand identity",
+  "branding",
+  "Design a logo and branding materials for a new coffee business.",
+  [
+    ["Logo design", "modern logo", "critical"],
+    ["Branding materials", "branding materials", "critical"],
+    [
+      "Brand personality",
+      "premium but fun",
+      "important",
+      "How should we balance premium and playful?",
+      "This sets the creative direction.",
+      ["Elegant type, bold colours", "Playful illustrations"],
+    ],
+    [
+      "Asset list",
+      "",
+      "critical",
+      "Which branded items are needed?",
+      "Each asset needs its own layout.",
+      ["Cups and bags", "Social templates"],
+    ],
+    [
+      "File formats",
+      "",
+      "important",
+      "Which files do you need?",
+      "Print and digital files differ.",
+      ["SVG and PNG", "Print PDF and source files"],
+    ],
+    [
+      "Usage rights",
+      "",
+      "critical",
+      "What usage rights do you need?",
+      "Agree on permitted uses before handover.",
+      ["Exclusive commercial use", "Limited campaign use"],
+    ],
+    [
+      "Revision limits",
+      "a few revisions",
+      "important",
+      "How many revision rounds should we include?",
+      "Set a boundary for design changes.",
+      ["Two rounds", "Three rounds"],
+    ],
+    [
+      "Timeline",
+      "",
+      "important",
+      "When are final files needed?",
+      "Allow for production deadlines.",
+      ["Flexible", "Before the store opens"],
+    ],
+  ],
+  [
+    [
+      7,
+      "Open-ended revisions",
+      "Extra rounds may delay delivery.",
+      "Set a review limit.",
+    ],
+    [
+      4,
+      "Undefined collateral",
+      "Additional formats may require redesign.",
+      "Confirm the item list.",
+    ],
+  ],
+);

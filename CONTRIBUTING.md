@@ -1,0 +1,4 @@
+# Contributing
+After the lead establishes main from the reviewed foundation, run git fetch origin then git switch -c feature/workspace origin/main (substitute feature/intelligence or feature/simulator). For an existing branch switch to it, fetch and merge origin/main. Keep the working tree clean before merging. Retain authorship with individual commits and merge commits. Avoid shared branch rebases, force pushes and squashing other contributors’ work.
+
+Check ownership in docs/TEAM_WORKFLOW.md. For shared changes propose a typed payload, compatibility plan, tests and persistence migration to Member 1. Merge that PR first, then sync each branch. Commit package-lock.json alongside any package.json updates. Open a PR against main with scope, screenshots for UI, checks, known gaps and compatibility notes. Have the lead verify the cross-feature journey before merging.

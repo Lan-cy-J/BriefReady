@@ -1,0 +1,97 @@
+import { fixture, path } from "./create";
+export const fitness = fixture(
+  "fitness",
+  "Fitness studio booking",
+  "mobile_app",
+  "Let members book classes and trainers manage their schedules.",
+  [
+    ["Member class booking", "members can book classes", "critical"],
+    [
+      "Trainer schedule management",
+      "trainers can manage their schedules",
+      "critical",
+    ],
+    ["Reminders", "reminders", "important"],
+    ["Studio branding", "our own branding", "minor"],
+    [
+      "Reference experience",
+      "simple like Cult",
+      "important",
+      "Which aspects of Cult should we follow?",
+      "The reference may imply extra features.",
+      ["Navigation only", "Class discovery"],
+    ],
+    [
+      "Booking rules",
+      "",
+      "critical",
+      "How should a place be reserved?",
+      "Capacity management depends on confirmation rules.",
+    ],
+    [
+      "Cancellation policy",
+      "",
+      "important",
+      "When can members cancel?",
+      "Late changes may leave empty places.",
+      ["Any time before class", "Staff approval only"],
+    ],
+    [
+      "Reminder channels",
+      "",
+      "important",
+      "Where should reminders appear?",
+      "Channels require different permissions.",
+      ["Push", "Email"],
+    ],
+  ],
+  [
+    [
+      6,
+      "Overbooking",
+      "More members may join than fit.",
+      "Define class limits.",
+    ],
+    [
+      5,
+      "Reference creep",
+      "Feature parity may be expected.",
+      "List specific flows.",
+    ],
+  ],
+  [
+    6,
+    "booking",
+    "Morning yoga",
+    [
+      path(
+        "instant",
+        "Instant booking",
+        "Reserve an open place.",
+        "medium",
+        [
+          ["calendar", "Choose a class", "Reserve"],
+          ["confirmation", "Place reserved", "Restart"],
+        ],
+        ["Live reservations"],
+        ["Capacity tracking"],
+        "Concurrent reservations",
+        "Availability is live",
+      ),
+      path(
+        "review",
+        "Trainer review",
+        "Request a place first.",
+        "low",
+        [
+          ["booking_form", "Choose a session", "Request"],
+          ["approval_pending", "Waiting for trainer", "Restart"],
+        ],
+        ["Booking request queue"],
+        ["Trainer review"],
+        "Approval delays",
+        "Trainers review requests",
+      ),
+    ],
+  ],
+);
