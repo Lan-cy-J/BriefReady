@@ -4,6 +4,12 @@ import type { IntelligenceClient } from "@/shared/contracts";
 import { responseFormat } from "../extraction";
 import { analysisPrompt } from "../prompts/analysis";
 import { buildProject } from "../projectBuilder";
+import { clarificationPrompt } from "../prompts/clarification";
+import {
+  clarificationFormat,
+  buildClarification,
+  knownAnswer,
+} from "../clarification";
 import { AnalysisError } from "../errors";
 
 function retryDelay(error: InstanceType<typeof Groq.APIError>) {
@@ -13,9 +19,13 @@ function retryDelay(error: InstanceType<typeof Groq.APIError>) {
   return Number.isFinite(ms) ? ms : Date.parse(guidance) - Date.now();
 }
 
-const analyseRequest: IntelligenceClient["analyseRequest"] = async ({
-  originalRequest,
-}) => {
+async function infer<T>(
+  system: string,
+  user: string,
+  format: typeof responseFormat | typeof clarificationFormat,
+  parse: (raw: unknown) => T,
+  repair: string,
+): Promise<T> {
   const apiKey = process.env.GROQ_API_KEY?.trim();
   if (!apiKey) throw new AnalysisError("key");
   const model = process.env.GROQ_MODEL?.trim() || "openai/gpt-oss-120b";
@@ -38,10 +48,10 @@ const analyseRequest: IntelligenceClient["analyseRequest"] = async ({
       const response = await client.chat.completions.create({
         model,
         messages: [
-          { role: "system", content: analysisPrompt + correction },
-          { role: "user", content: originalRequest },
+          { role: "system", content: system + correction },
+          { role: "user", content: user },
         ],
-        response_format: responseFormat,
+        response_format: format,
         max_completion_tokens: 4096,
         ...(model.startsWith("openai/gpt-oss-")
           ? { reasoning_effort: "low" as const }
@@ -73,19 +83,35 @@ const analyseRequest: IntelligenceClient["analyseRequest"] = async ({
       throw new AnalysisError("unavailable");
     }
     try {
-      return buildProject(originalRequest, JSON.parse(content ?? ""));
+      return parse(JSON.parse(content ?? ""));
     } catch {
-      correction =
-        "\nPrevious extraction failed verification. Regenerate compactly. Check verbatim quotes and 1-based occurrences, null/0 for missing, one unique question per unresolved item, and valid 1-based references for additional risk evidence.";
+      correction = "\n" + repair;
     }
   }
   throw new AnalysisError("invalid");
-};
+}
 
 export const live: IntelligenceClient = {
-  analyseRequest,
-  async clarifyRequirement() {
-    throw Error("Adaptive clarification is unavailable. Use local answers.");
+  async analyseRequest({ originalRequest }) {
+    return infer(
+      analysisPrompt,
+      originalRequest,
+      responseFormat,
+      (raw) => buildProject(originalRequest, raw),
+      "Regenerate with verbatim quotes, occurrence 1 for the first match, null and zero for missing. Only open rows have questions. Use related [] unless necessary.",
+    );
+  },
+  async clarifyRequirement(input) {
+    if (!input.context) throw new AnalysisError("context");
+    const known = knownAnswer(input);
+    if (known) return known;
+    return infer(
+      clarificationPrompt,
+      JSON.stringify(input),
+      clarificationFormat,
+      (raw) => buildClarification(input, raw),
+      "Use exact prior evidence only for genuine contradictions. Refining an open decision is not a conflict. Limit arrays to three entries.",
+    );
   },
   async generateSimulation() {
     throw Error("Dynamic simulation generation is unavailable.");

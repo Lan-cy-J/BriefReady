@@ -1,4 +1,5 @@
 export const messages = {
+  context: "Check the answer and reopen the current question before retrying.",
   input: "Paste a request of 1 to 5,000 characters before analysing.",
   mode: "Set AI_MODE to mock or live on the server.",
   key: "Live analysis needs GROQ_API_KEY on the server. Configure it and restart.",

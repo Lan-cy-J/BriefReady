@@ -1,3 +1,4 @@
+import { mockProposal } from "../clarification";
 import { fixtures } from "@/shared/fixtures";
 import { project, type IntelligenceClient } from "@/shared/contracts";
 export const mock: IntelligenceClient = {
@@ -25,6 +26,7 @@ export const mock: IntelligenceClient = {
     });
   },
   async clarifyRequirement(input) {
+    if (input.context) return mockProposal(input);
     return {
       ...input,
       newQuestions: [],

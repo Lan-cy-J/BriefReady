@@ -48,14 +48,30 @@ export async function analyseRequest(
   if (!result.ok) throw Error(result.error);
   return result.data;
 }
+export async function submitClarification(
+  input: Parameters<IntelligenceClient["clarifyRequirement"]>[0],
+) {
+  const parsed = clarificationInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: messages.context } as const;
+  try {
+    const client = await provider();
+    const data = clarificationResult.parse(
+      await client.clarifyRequirement(parsed.data),
+    );
+    return { ok: true, data } as const;
+  } catch (e) {
+    return {
+      ok: false,
+      error: e instanceof AnalysisError ? e.message : messages.unavailable,
+    } as const;
+  }
+}
 export async function clarifyRequirement(
   input: Parameters<IntelligenceClient["clarifyRequirement"]>[0],
 ) {
-  return clarificationResult.parse(
-    await (
-      await provider()
-    ).clarifyRequirement(clarificationInput.parse(input)),
-  );
+  const result = await submitClarification(input);
+  if (!result.ok) throw Error(result.error);
+  return result.data;
 }
 export async function generateSimulation(
   input: Parameters<IntelligenceClient["generateSimulation"]>[0],
