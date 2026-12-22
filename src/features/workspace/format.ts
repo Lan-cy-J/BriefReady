@@ -3,25 +3,37 @@ import {
   activeRisks,
   includedDeliverables,
   pendingQuestions,
+  readinessScore,
 } from "@/shared/store/selectors";
 export function clientMessage(p: Project) {
   const qs = pendingQuestions(p);
   return qs.length
     ? [
         "Hi,",
-        "Could you clarify a few details for " + p.title + "?",
+        "Before we finalise the scope for " +
+          p.title +
+          ", could you help with the following?",
+        "",
         ...qs.map((q, i) => i + 1 + ". " + q.question),
+        "",
         "Thank you!",
       ].join("\n")
     : "There are no open questions for " + p.title + ".";
 }
 export function brief(p: Project) {
+  const score = readinessScore(p),
+    deliverables = includedDeliverables(p),
+    risks = activeRisks(p),
+    questions = pendingQuestions(p);
   const lines = [
     p.title,
     p.analysisMode === "mock"
       ? "Demo brief · review before use"
       : "Project brief",
-    p.objective || "Objective pending",
+    score.score + "% ready · " + score.explanation,
+    "",
+    "Objective",
+    p.objective || "Pending",
   ];
   for (const [key, label] of Object.entries({
     confirmed: "Confirmed requirements",
@@ -30,42 +42,68 @@ export function brief(p: Project) {
     missing: "Missing decisions · pending",
     excluded: "Excluded scope",
   })) {
+    const rows = p.requirements.filter(
+      (r) => r.applicability && r.status === key,
+    );
+    if (!rows.length) continue;
     lines.push(
       "",
       label,
-      ...p.requirements
-        .filter((r) => r.applicability && r.status === key)
-        .map((r) =>
-          [r.id, r.title, r.description, r.exclusionReason]
-            .filter(Boolean)
-            .join(" · "),
-        ),
+      ...rows.map((r) =>
+        [
+          r.id,
+          r.title,
+          r.origin === "reviewer"
+            ? "Reviewer edit"
+            : r.origin === "system_proposal"
+              ? "Proposed"
+              : "",
+          r.description,
+          r.exclusionReason,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      ),
     );
   }
   return [
     ...lines,
     "",
-    "Deliverables",
-    ...includedDeliverables(p).map(
-      (d) => (d.checked ? "[x] " : "[ ] ") + d.title,
-    ),
+    deliverables.length ? "Deliverables" : "Deliverables pending",
+    ...deliverables.map((d) => (d.checked ? "[x] " : "[ ] ") + d.title),
     "",
-    "Scope risks",
-    ...activeRisks(p).map(
-      (k) => k.title + " — " + k.description + " " + k.recommendedAction,
+    risks.length ? "Scope risks" : "No open risks recorded",
+    ...risks.map(
+      (k) =>
+        k.title +
+        " (" +
+        k.severity +
+        ") — " +
+        [...new Set([k.description, k.potentialImpact])].join(" ") +
+        " " +
+        k.recommendedAction,
     ),
     "",
     "Acceptance criteria",
     [
       p.requirements.find(
-        (r) => r.category === "acceptance" && r.status === "approved",
+        (r) =>
+          r.applicability &&
+          r.category === "acceptance" &&
+          r.status === "approved",
       )?.description,
       p.acceptanceCriteria,
     ]
       .filter(Boolean)
       .join("\n") || "Pending",
     "",
-    "Client questions",
-    ...pendingQuestions(p).map((q) => q.question),
+    questions.length ? "Client questions" : "No open client questions",
+    ...questions.map(
+      (q) =>
+        q.id +
+        " · " +
+        q.question +
+        (q.status === "skipped" ? " (skipped)" : ""),
+    ),
   ].join("\n");
 }

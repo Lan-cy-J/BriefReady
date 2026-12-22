@@ -15,7 +15,7 @@ import {
   CircleHelp,
   CircleDashed,
 } from "lucide-react";
-import { motion } from "motion/react";
+import styles from "./workspace.module.css";
 import { samples } from "@/shared/constants/samples";
 import { limit } from "@/shared/contracts";
 import { useProjectStore } from "@/shared/store";
@@ -65,7 +65,7 @@ export function LandingPage() {
           </Dialog>
         </div>
       </header>
-      <main className="wrap landing">
+      <main className={"wrap landing " + styles.request}>
         <section className="hero">
           <div>
             <div className="label blue flex items-center gap-3">
@@ -84,13 +84,19 @@ export function LandingPage() {
           </div>
           <Blueprint />
         </section>
-        <motion.form
-          initial={{ opacity: 0.85, y: 5 }}
-          animate={{ opacity: 1, y: 0 }}
+        <form
+          aria-busy={loading}
           className="sheet"
           onSubmit={async (e) => {
             e.preventDefault();
-            if (!value.trim() || loading || value.length > limit) return;
+            if (loading || !s.hydrated || value.length > limit) return;
+            if (!value.trim()) {
+              s.setAnalysisError(
+                "Paste a request or choose an example to start.",
+              );
+              document.getElementById("source")?.focus();
+              return;
+            }
             const id = await s.analyseRequest(value);
             if (id) router.push("/project/" + id);
           }}
@@ -103,10 +109,12 @@ export function LandingPage() {
             <div className="flex items-center gap-3">
               {value && (
                 <button
+                  disabled={loading}
                   type="button"
                   className="flex items-center gap-1"
                   onClick={() => {
                     set("");
+                    document.getElementById("source")?.focus();
                     s.clearAnalysisError();
                   }}
                 >
@@ -114,14 +122,25 @@ export function LandingPage() {
                   Clear
                 </button>
               )}
-              <span className="mono muted">{value.length} / 5,000</span>
+              <span
+                id="count"
+                className={value.length > limit ? "mono orange" : "mono muted"}
+              >
+                {value.length.toLocaleString("en-US")} /{" "}
+                {limit.toLocaleString("en-US")}
+              </span>
             </div>
           </div>
           <textarea
             id="source"
+            aria-describedby="count feedback"
+            aria-invalid={value.length > limit || !!currentError}
             disabled={loading}
             value={value}
-            onChange={(e) => set(e.target.value)}
+            onChange={(e) => {
+              set(e.target.value);
+              if (currentError) s.clearAnalysisError();
+            }}
             placeholder="Paste your client’s email, chat, or project request here…"
           />
           <div className="row action">
@@ -148,12 +167,6 @@ export function LandingPage() {
             <Button
               type="submit"
               disabled={loading || value.length > limit || !s.hydrated}
-              onClick={() => {
-                if (!value.trim())
-                  s.setAnalysisError(
-                    "Paste a request or choose an example to start.",
-                  );
-              }}
             >
               {loading ? (
                 <>
@@ -162,24 +175,31 @@ export function LandingPage() {
                 </>
               ) : (
                 <>
-                  Analyse request
+                  {currentError && value.trim()
+                    ? "Retry analysis"
+                    : "Analyse request"}
                   <ArrowRight />
                 </>
               )}
             </Button>
           </div>
-        </motion.form>
-        <div aria-live="polite">
+        </form>
+        <div id="feedback" aria-live="polite">
           {value.length > limit ? (
-            <p role="alert">Shorten your request to 5,000 characters.</p>
+            <p role="alert">
+              Remove {value.length - limit} more{" "}
+              {value.length - limit === 1 ? "character" : "characters"} to
+              continue.
+            </p>
           ) : currentError ? (
             <p role="alert">{currentError}</p>
-          ) : custom ? (
+          ) : null}
+          {custom && (
             <p className="notice">
               Demo mode only analyses exact examples. This request opens a blank
               brief for manual editing.
             </p>
-          ) : null}
+          )}
         </div>
         <div className="row footnote">
           <span>

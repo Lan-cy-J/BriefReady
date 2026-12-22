@@ -1,0 +1,87 @@
+.desk :global(.req),
+.history {
+  flex-wrap: wrap;
+}
+.desk :global(.req) > form,
+.history > form {
+  flex-basis: 100%;
+  order: 1;
+}
+.desk :global(.req) > button:first-child,
+.history a {
+  min-width: 0;
+  flex: 1;
+}
+.desk :global(.req) > button:first-child span:last-child {
+  min-width: 0;
+}
+.desk :global(.req) > button[aria-pressed="true"] {
+  background: transparent;
+}
+.desk label,
+.bar label {
+  min-width: 0;
+}
+.desk form textarea {
+  display: block;
+}
+.desk blockquote,
+.desk mark {
+  scroll-margin-top: 80px;
+}
+.desk :global(.questions) button {
+  max-width: 100%;
+}
+.request textarea:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 4px;
+}
+@media (max-width: 760px) {
+  .bar > form {
+    order: -1;
+    flex-basis: 100%;
+  }
+  .desk :global(.req) {
+    gap: 4px;
+  }
+  .desk :global(.req) > button:first-child {
+    gap: 8px;
+  }
+  .history {
+    gap: 4px;
+  }
+  .request :global(.footnote) {
+    flex-wrap: wrap;
+  }
+}
+@page briefSheet {
+  margin: 18mm 16mm;
+}
+@media print {
+  .output {
+    page: briefSheet;
+    overflow-wrap: anywhere;
+  }
+  .output p {
+    margin-bottom: 1em;
+    break-inside: avoid;
+    orphans: 3;
+    widows: 3;
+  }
+  .output p::first-line {
+    font-weight: 700;
+  }
+}
+@media (max-width: 420px) {
+  .bar > :global(.editable) {
+    flex-basis: calc(100% - 88px);
+  }
+  .bar > strong {
+    order: -1;
+    width: 72px;
+    text-align: right;
+  }
+  .bar > a:last-of-type {
+    margin-right: auto;
+  }
+}
