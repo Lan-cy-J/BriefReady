@@ -6,10 +6,14 @@ The schema appendix reproduces the source at handoff. Fields are required unless
 - locate("cake cake","cake",1) → {source:"originalRequest",quote:"cake",startIndex:5,endIndex:9}. Offsets are UTF-16, start inclusive and end exclusive. Preserve source and evidence across reviewer edits.
 - clarifyRequirement({questionId:"Q-06",requirementId:"R-06",answer:"Flexible launch"}) → the same fields with newQuestions, deactivate, proposals, risks and proposedDeliverables arrays. The mock returns empty arrays. Apply only after user confirmation. Proposed deliverables stay outside scope.
 - generateSimulation({originalRequest:samples.bakery,questionId:"Q-07"}) → payment configuration S-01. See src/shared/fixtures/bakery.ts for full examples.
-- openSimulator("S-01"), selectSimulationAlternative("cart"), previewWorkflowImpact() change no domain data. approveWorkflow() uses the active selection. answer() logs a revision, supersedes the earlier decision and reconcile() applies all dependency conditions. Stable per-option checklist IDs retain edits. Inactive answers remain on the question and in the log. A custom answer supersedes the option. The demo supports one level of conditional questions.
+- openSimulator("S-01"), selectSimulationAlternative("cart"), previewWorkflowImpact() change no domain data. approveWorkflow() uses the active selection. answer() logs a revision, supersedes the earlier decision and reconcile() applies all dependency conditions. Stable per-option checklist IDs retain edits. Inactive answers remain on the question and in the log. A custom answer supersedes the option. Workflow conditions are evaluated in dependency order. Cycles are invalid. Adaptive children reference the approving decision with parentDecisionId.
 - updateRequirement(id,title) records a reviewer edit. excludeRequirement(id,reason) requires a reason. updateDeliverable(id,title) is independent of toggleDeliverable(id). updateBriefSection accepts objective or acceptanceCriteria. loadProject selects an existing local ID. createProject and applyAnalysis accept a full validated template. hydrate restores version 1 projects only.
 
 Readiness counts confirmed and approved weight over applicable weight, excluding reasoned exclusions. Empty sets return zero. The result includes score, resolvedWeight, totalWeight, resolvedCount, totalCount, criticalBlockers and explanation. Use pendingQuestions for skipped and pending items. activeRisks returns open risks attached to unresolved applicable requirements.
+
+## Contextual review
+
+Use clarificationFor(project, questionId, answer) to select the target first and include at most 30 applicable requirement summaries, 30 question summaries and 20 current decisions. Serialized context is limited to 40,000 characters. The original three fields still work for legacy mock answers. New results include an optional proposal envelope alongside the existing arrays. Only the matching pending proposal can be approved. See [Phase 1B](PHASE_1B_HANDOFF.md).
 
 ## Schema appendix
 
@@ -41,19 +45,141 @@ export type ClarificationOption = z.infer<typeof option>;
 ### intelligence.ts
 ~~~ts
 import { z } from "zod";
-import { project, request } from "./project";
-import { id, requirement, deliverable } from "./requirement";
+import { project, request, category } from "./project";
+import {
+  id,
+  requirement,
+  deliverable,
+  decision,
+  verifyEvidence,
+} from "./requirement";
 import { question } from "./clarification";
 import { risk } from "./risk";
 import { simulation } from "./simulator";
 export const analysisInput = z.object({ originalRequest: request });
 export const analysisResult = project;
-export const clarificationInput = z.object({
-  questionId: id,
-  requirementId: id,
-  answer: id.max(2000),
+const bounded = id.max(200);
+const summary = z.object(requirement.shape).pick({
+  id: true,
+  title: true,
+  description: true,
+  status: true,
+  origin: true,
+  evidence: true,
+  applicability: true,
+  linkedQuestionIds: true,
+  exclusionReason: true,
+  parentDecisionId: true,
 });
-export const clarificationResult = clarificationInput.extend({
+const context = z
+  .object({
+    projectId: bounded,
+    revision: z.int().positive(),
+    projectType: category,
+    objective: z.string().max(5000),
+    originalRequest: request,
+    questionText: id.max(2000),
+    requirement: summary,
+    relevantRequirements: summary.array().min(1).max(30),
+    relevantQuestions: question
+      .pick({
+        id: true,
+        requirementId: true,
+        question: true,
+        status: true,
+        answer: true,
+        suggestedAnswers: true,
+      })
+      .array()
+      .max(30),
+    relevantDecisions: decision
+      .pick({
+        id: true,
+        questionId: true,
+        requirementId: true,
+        selectedValue: true,
+        revision: true,
+      })
+      .array()
+      .max(20),
+  })
+  .refine((c) => JSON.stringify(c).length <= 40000);
+const base = z.object({
+  questionId: bounded,
+  requirementId: bounded,
+  answer: id.max(2000).refine((v) => !!v.trim()),
+});
+export const clarificationInput = base
+  .extend({ context: context.optional() })
+  .refine((input) => {
+    const c = input.context;
+    if (!c) return true;
+    const rs = c.relevantRequirements,
+      qs = c.relevantQuestions;
+    const target = qs.find((q) => q.id === input.questionId);
+    return (
+      target &&
+      target.requirementId === input.requirementId &&
+      target.question === c.questionText &&
+      target.status !== "inactive" &&
+      c.requirement.id === input.requirementId &&
+      c.requirement.applicability &&
+      c.requirement.status !== "excluded" &&
+      JSON.stringify(rs[0]) === JSON.stringify(c.requirement) &&
+      [rs, qs, c.relevantDecisions].every(
+        (list) => new Set(list.map((x) => x.id)).size === list.length,
+      ) &&
+      rs.every((r) =>
+        r.evidence.every((e) => verifyEvidence(c.originalRequest, e)),
+      ) &&
+      qs.every((q) =>
+        rs.some(
+          (r) => r.id === q.requirementId && r.linkedQuestionIds.includes(q.id),
+        ),
+      ) &&
+      c.relevantDecisions.every(
+        (d) =>
+          d.revision <= c.revision &&
+          rs.some(
+            (r) =>
+              r.id === d.requirementId &&
+              (!d.questionId || r.linkedQuestionIds.includes(d.questionId)),
+          ),
+      )
+    );
+  });
+export type ClarificationInput = z.infer<typeof clarificationInput>;
+export const resolutionStatus = z.enum([
+  "resolved",
+  "partially_resolved",
+  "unresolved",
+  "contradictory",
+]);
+export const proposal = z.object({
+  projectId: bounded,
+  baseRevision: z.int().positive(),
+  proposalId: bounded,
+  interpretation: id.max(2000),
+  resolutionStatus,
+  affectedRequirementIds: bounded.array().max(40),
+  proposedUpdates: z
+    .array(z.object({ requirementId: bounded, value: id.max(2000) }))
+    .max(1),
+  assumptions: id.max(500).array().max(3),
+  contradictions: z
+    .array(
+      z.object({
+        requirementId: bounded,
+        earlier: id,
+        conflicting: id,
+        reason: id,
+        question: id,
+      }),
+    )
+    .max(3),
+});
+export const clarificationResult = base.extend({
+  proposal: proposal.optional(),
   newQuestions: question.array(),
   deactivate: id.array(),
   proposals: requirement.array(),
@@ -110,85 +236,151 @@ export const category = z.enum([
   "writing",
   "other",
 ]);
-export const project = z
-  .object({
-    id,
-    title: id,
-    originalRequest: request,
-    projectType: category,
-    objective: z.string(),
-    requirements: requirement.array(),
-    questions: question.array(),
-    risks: risk.array(),
-    deliverables: deliverable.array(),
-    decisions: decision.array(),
-    simulations: simulation.array(),
-    acceptanceCriteria: z.string(),
-    createdAt: id,
-    updatedAt: id,
-    revision: z.int().positive(),
-    analysisMode: z.enum(["mock", "live"]),
-  })
-  .refine((p) => {
-    const rs = p.requirements.map((r) => r.id),
-      qs = p.questions.map((q) => q.id),
-      alts = p.simulations.flatMap((s) => s.alternatives);
-    const valid = (deps: { questionId: string; alternativeId: string }[]) =>
-      deps.every((d) =>
-        p.simulations.some(
-          (s) =>
-            s.questionId === d.questionId &&
-            s.alternatives.some((a) => a.id === d.alternativeId),
-        ),
-      );
-    return (
-      [
-        p.requirements,
-        p.questions,
-        p.risks,
-        p.deliverables,
-        p.decisions,
-        p.simulations,
-        alts,
-      ].every((list) => new Set(list.map((i) => i.id)).size === list.length) &&
-      [...p.requirements, ...p.risks].every((r) =>
-        r.evidence.every((e) => verifyEvidence(p.originalRequest, e)),
-      ) &&
-      p.requirements.every(
-        (r) =>
-          valid(r.dependencies) &&
-          r.linkedQuestionIds.every((i) =>
-            p.questions.some((q) => q.id === i && q.requirementId === r.id),
-          ),
-      ) &&
-      p.questions.every(
-        (q) => valid(q.dependencies) && rs.includes(q.requirementId),
-      ) &&
-      [...p.risks, ...p.deliverables].every((d) =>
-        d.relatedRequirementIds.every((i) => rs.includes(i)),
-      ) &&
-      p.simulations.every(
+const shape = z.object({
+  id,
+  title: id,
+  originalRequest: request,
+  projectType: category,
+  objective: z.string(),
+  requirements: requirement.array(),
+  questions: question.array(),
+  risks: risk.array(),
+  deliverables: deliverable.array(),
+  decisions: decision.array(),
+  simulations: simulation.array(),
+  acceptanceCriteria: z.string(),
+  createdAt: id,
+  updatedAt: id,
+  revision: z.int().positive(),
+  analysisMode: z.enum(["mock", "live"]),
+});
+export function dependencyOrder(p: z.infer<typeof shape>) {
+  const byQuestion = new Map(p.questions.map((q) => [q.id, q]));
+  const parents = new Map(p.requirements.map((r) => [r.id, new Set<string>()]));
+  for (const r of p.requirements) {
+    const edges = parents.get(r.id)!;
+    const parent = p.decisions.find((d) => d.id === r.parentDecisionId);
+    if (r.parentDecisionId && !parent?.questionId) return;
+    if (parent) edges.add(parent.requirementId);
+    for (const d of [
+      ...r.dependencies,
+      ...p.questions
+        .filter((q) => q.requirementId === r.id)
+        .flatMap((q) => q.dependencies),
+    ]) {
+      const q = byQuestion.get(d.questionId);
+      if (!q) return;
+      edges.add(q.requirementId);
+    }
+  }
+  const order: string[] = [];
+  while (parents.size) {
+    const ready = [...parents].filter(([, edges]) => !edges.size);
+    if (!ready.length) return;
+    for (const [id] of ready) {
+      order.push(id);
+      parents.delete(id);
+      for (const edges of parents.values()) edges.delete(id);
+    }
+  }
+  return order;
+}
+export const project = shape.refine((p) => {
+  const rs = p.requirements.map((r) => r.id),
+    alts = p.simulations.flatMap((s) => s.alternatives);
+  const valid = (deps: { questionId: string; alternativeId: string }[]) =>
+    deps.every((d) =>
+      p.simulations.some(
         (s) =>
-          p.questions.some(
-            (q) => q.id === s.questionId && q.requirementId === s.requirementId,
-          ) &&
-          s.alternatives.every((a) =>
-            a.proposedStateChanges.activateQuestionIds.every((i) =>
-              qs.includes(i),
+          s.questionId === d.questionId &&
+          s.alternatives.some((a) => a.id === d.alternativeId),
+      ),
+    );
+  return (
+    !!dependencyOrder(p) &&
+    [
+      p.requirements,
+      p.questions,
+      p.risks,
+      p.deliverables,
+      p.decisions,
+      p.simulations,
+      alts,
+    ].every((list) => new Set(list.map((i) => i.id)).size === list.length) &&
+    [...p.requirements, ...p.risks].every((r) =>
+      r.evidence.every((e) => verifyEvidence(p.originalRequest, e)),
+    ) &&
+    p.requirements.every(
+      (r) =>
+        valid(r.dependencies) &&
+        r.linkedQuestionIds.every((i) =>
+          p.questions.some((q) => q.id === i && q.requirementId === r.id),
+        ),
+    ) &&
+    p.questions.every(
+      (q) => valid(q.dependencies) && rs.includes(q.requirementId),
+    ) &&
+    [...p.risks, ...p.deliverables].every((d) =>
+      d.relatedRequirementIds.every((i) => rs.includes(i)),
+    ) &&
+    p.deliverables.every(
+      (d) =>
+        (!d.parentDecisionId ||
+          p.decisions.some(
+            (parent) => parent.id === d.parentDecisionId && parent.questionId,
+          )) &&
+        (!d.alternativeId || alts.some((a) => a.id === d.alternativeId)),
+    ) &&
+    p.simulations.every(
+      (s) =>
+        p.questions.some(
+          (q) => q.id === s.questionId && q.requirementId === s.requirementId,
+        ) &&
+        s.alternatives.every((a) =>
+          a.proposedStateChanges.activateQuestionIds.every((i) =>
+            p.questions.some(
+              (q) =>
+                q.id === i &&
+                q.dependencies.some(
+                  (dep) =>
+                    dep.questionId === s.questionId &&
+                    dep.alternativeId === a.id,
+                ),
             ),
           ),
-      ) &&
-      p.decisions.every(
-        (d) =>
-          rs.includes(d.requirementId) &&
-          (!d.questionId || qs.includes(d.questionId)) &&
-          d.affectedRequirementIds.every((i) => rs.includes(i)) &&
-          (!d.supersedes || p.decisions.some((x) => x.id === d.supersedes)),
-      )
-    );
-  }, "Invalid references or evidence");
+        ),
+    ) &&
+    p.decisions.every(
+      (d) =>
+        (!d.alternativeId ||
+          p.simulations.some(
+            (s) =>
+              s.questionId === d.questionId &&
+              s.alternatives.some((a) => a.id === d.alternativeId),
+          )) &&
+        rs.includes(d.requirementId) &&
+        (!d.questionId ||
+          p.questions.some(
+            (q) => q.id === d.questionId && q.requirementId === d.requirementId,
+          )) &&
+        d.affectedRequirementIds.every((i) => rs.includes(i)) &&
+        (!d.supersedes || p.decisions.some((x) => x.id === d.supersedes)),
+    )
+  );
+}, "Invalid references or evidence");
 export type Project = z.infer<typeof project>;
 export interface ProjectUIState {
+  clarification?: {
+    requestId: string;
+    projectId: string;
+    revision: number;
+    questionId: string;
+    requirementId: string;
+    answer: string;
+    loading: boolean;
+    error?: string;
+    pending?: import("./intelligence").ClarificationResult;
+  };
   activeId?: string;
   selectedRequirementId?: string;
   activeQuestionId?: string;
@@ -269,6 +461,7 @@ export const requirement = z
     dependencies: condition.array(),
     applicability: z.boolean(),
     exclusionReason: id.optional(),
+    parentDecisionId: id.optional(),
     previousStatus: status.optional(),
     createdAt: id,
     updatedAt: id,
@@ -288,6 +481,7 @@ export const deliverable = z.object({
   description: z.string(),
   relatedRequirementIds: id.array(),
   origin,
+  parentDecisionId: id.optional(),
   includedInScope: z.boolean(),
   checked: z.boolean(),
   editable: z.boolean(),
@@ -298,6 +492,10 @@ export const decision = z.object({
   id,
   requirementId: id,
   questionId: id.optional(),
+  resolutionStatus: z
+    .enum(["resolved", "partially_resolved", "unresolved", "contradictory"])
+    .optional(),
+  interpretation: id.optional(),
   previousValue: z.string(),
   selectedValue: id,
   source: origin,
@@ -432,11 +630,23 @@ interface Store {
   answerQuestion: Edit;
   skipQuestion: Select;
   reopenQuestion: Select;
+  requestClarification: (questionId: string, answer: string) => Promise<void>;
+  retryClarification: () => Promise<void>;
+  previewClarification: (
+    replace?: boolean,
+    include?: string[],
+  ) => ReturnType<typeof previewProposal> | undefined;
+  rejectClarification: Select;
+  approveClarification: (
+    proposalId: string,
+    replace?: boolean,
+    include?: string[],
+  ) => void;
   applyClarificationResult: (result: ClarificationResult) => void;
   openSimulator: Select;
   closeSimulator: () => void;
   selectSimulationAlternative: Select;
-  previewWorkflowImpact: () => ScopeImpact | undefined;
+  previewWorkflowImpact: () => ReturnType<typeof projectImpact>;
   approveWorkflow: () => void;
   addDeliverable: (d: Deliverable) => void;
   updateDeliverable: Edit;
@@ -450,5 +660,4 @@ interface Store {
   ) => void;
   setPanel: (panel: ProjectUIState["activePanel"]) => void;
 }
-
 ~~~
