@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { Pencil, Check, Plus } from "lucide-react";
+import { Editable } from "./Editable";
 import type { Project } from "@/shared/contracts";
 import {
   useProjectStore,
@@ -7,59 +6,6 @@ import {
   pendingQuestions,
 } from "@/shared/store";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
-export function Editable({
-  value,
-  label,
-  save,
-}: {
-  value: string;
-  label: string;
-  save: (text: string) => void;
-}) {
-  const [draft, set] = useState<string | null>(null);
-  if (draft === null)
-    return (
-      <button
-        className="editable"
-        aria-label={"Edit " + label}
-        onClick={() => set(value)}
-      >
-        {value || "Add " + label.toLowerCase()} <Pencil size={14} />
-      </button>
-    );
-  function commit() {
-    if (draft !== null && draft.trim() !== value) save(draft.trim());
-    set(null);
-  }
-  return (
-    <div className="flex grow items-center">
-      <Textarea
-        autoFocus
-        aria-label={label}
-        value={draft}
-        onChange={(e) => set(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") set(null);
-          if (e.key === "Enter" && !e.shiftKey) {
-            e.preventDefault();
-            commit();
-          }
-        }}
-      />
-      <Button
-        size="icon"
-        variant="ghost"
-        aria-label="Save edit"
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={commit}
-      >
-        <Check />
-      </Button>
-    </div>
-  );
-}
 const groups = {
   confirmed: "Confirmed requirements",
   approved: "Approved decisions",
@@ -69,6 +15,12 @@ const groups = {
 };
 export function Brief({ project: p }: { project: Project }) {
   const s = useProjectStore();
+  function selectMovedRequirement(id: string) {
+    s.selectRequirement(id);
+    requestAnimationFrame(() =>
+      document.getElementById("requirement-" + id)?.focus(),
+    );
+  }
   return (
     <article className="document">
       <div className="row label blue">
@@ -87,6 +39,7 @@ export function Brief({ project: p }: { project: Project }) {
       )}
       <h3>Objective</h3>
       <Editable
+        multiline
         label="Objective"
         value={p.objective}
         save={s.updateObjective}
@@ -107,7 +60,11 @@ export function Brief({ project: p }: { project: Project }) {
                 className={"req " + status}
                 data-selected={r.id === s.ui.selectedRequirementId}
               >
-                <button onClick={() => s.selectRequirement(r.id)}>
+                <button
+                  id={"requirement-" + r.id}
+                  aria-pressed={r.id === s.ui.selectedRequirementId}
+                  onClick={() => s.selectRequirement(r.id)}
+                >
                   <span className="mono">{r.id}</span>
                   <span>
                     {r.title}
@@ -117,20 +74,44 @@ export function Brief({ project: p }: { project: Project }) {
                     {r.description && (
                       <strong className="block green">{r.description}</strong>
                     )}
-                    {r.exclusionReason}
+                    {r.exclusionReason && (
+                      <small className="block">
+                        Excluded because {r.exclusionReason}
+                      </small>
+                    )}
+                    <small className="block muted">
+                      {r.priority} · {r.weight} pt{r.weight !== 1 ? "s" : ""}
+                      {r.origin === "system_proposal" ? " · proposed" : ""}
+                    </small>
                   </span>
                 </button>
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  aria-label={"Edit " + r.id}
-                  onClick={() => {
-                    const title = prompt("Requirement", r.title);
-                    if (title?.trim()) s.updateRequirement(r.id, title.trim());
-                  }}
-                >
-                  <Pencil />
-                </Button>
+                <Editable
+                  mode="rename"
+                  value={r.title}
+                  label={"Edit " + r.id}
+                  save={(title) => s.updateRequirement(r.id, title)}
+                />
+                {r.status === "excluded" ? (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      s.restoreRequirement(r.id);
+                      selectMovedRequirement(r.id);
+                    }}
+                  >
+                    Restore
+                  </Button>
+                ) : (
+                  <Editable
+                    mode="exclude"
+                    label={"Exclude " + r.id}
+                    save={(reason) => {
+                      s.excludeRequirement(r.id, reason);
+                      selectMovedRequirement(r.id);
+                    }}
+                  />
+                )}
               </div>
             ))}
           </section>
@@ -145,46 +126,54 @@ export function Brief({ project: p }: { project: Project }) {
             aria-label={"Complete " + d.title}
             onChange={() => s.toggleDeliverable(d.id)}
           />
-          <Editable
-            value={d.title}
-            label={d.title}
-            save={(title) => s.updateDeliverable(d.id, title)}
-          />
+          {d.editable ? (
+            <Editable
+              value={d.title}
+              label={d.title}
+              save={(title) => s.updateDeliverable(d.id, title)}
+            />
+          ) : (
+            d.title
+          )}
         </div>
       ))}
-      <Button
-        size="sm"
-        variant="ghost"
-        onClick={() => {
-          const title = prompt("New deliverable")?.trim();
-          if (title)
-            s.addDeliverable({
-              id: crypto.randomUUID(),
-              title,
-              description: "",
-              checked: false,
-              origin: "reviewer",
-              relatedRequirementIds: [],
-              editable: true,
-              includedInScope: true,
-            });
-        }}
-      >
-        <Plus />
-        Add deliverable
-      </Button>
+      <Editable
+        mode="add"
+        label="Add deliverable"
+        save={(title) =>
+          s.addDeliverable({
+            id: crypto.randomUUID(),
+            title,
+            description: "",
+            checked: false,
+            origin: "reviewer",
+            relatedRequirementIds: [],
+            editable: true,
+            includedInScope: true,
+          })
+        }
+      />
       <h2>Acceptance criteria</h2>
       {p.requirements
-        .filter((r) => r.category === "acceptance" && r.status === "approved")
+        .filter(
+          (r) =>
+            r.applicability &&
+            r.category === "acceptance" &&
+            r.status === "approved",
+        )
         .map((r) => (
           <p key={r.id}>{r.description}</p>
         ))}
       <Editable
+        multiline
         label="Acceptance notes"
         value={p.acceptanceCriteria}
         save={(text) => s.updateBriefSection("acceptanceCriteria", text)}
       />
       <h2>Pending client questions</h2>
+      {!pendingQuestions(p).length && (
+        <p className="muted">No open questions.</p>
+      )}
       {pendingQuestions(p).map((q) => (
         <button
           className="block text-left py-2"
@@ -194,7 +183,8 @@ export function Brief({ project: p }: { project: Project }) {
           }}
           key={q.id}
         >
-          {q.id} · {q.question}
+          {q.id} · {q.question}{" "}
+          {q.status === "skipped" && <small className="amber">Skipped</small>}
         </button>
       ))}
     </article>

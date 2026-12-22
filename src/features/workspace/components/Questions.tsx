@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { motion } from "motion/react";
+import { useEffect, useRef, useState } from "react";
+
 import { PanelsTopLeft, Copy } from "lucide-react";
 import { useProjectStore, pendingQuestions } from "@/shared/store";
 import type { Project } from "@/shared/contracts";
@@ -18,8 +18,16 @@ export function Questions({
     q = list.find((x) => x.id === s.ui.activeQuestionId);
   const sim = p.simulations.find((x) => x.questionId === q?.id);
   const pending = pendingQuestions(p);
+  const previewTrigger = useRef<HTMLButtonElement>(null);
+  const picker = useRef<HTMLSelectElement>(null);
+  const previewOpen = !!s.ui.activeSimulationId;
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (wasOpen.current && !previewOpen) previewTrigger.current?.focus();
+    wasOpen.current = previewOpen;
+  }, [previewOpen]);
   return (
-    <aside className="questions">
+    <aside className="questions" aria-label="Clarifications">
       <div className="row label">
         <span>03 / Clarify</span>
         {pending.length} open
@@ -27,9 +35,10 @@ export function Questions({
       <label className="block mt-6">
         Review questions
         <select
+          ref={picker}
           className="field mt-2"
           value={q?.id ?? ""}
-          onChange={(e) => s.reopenQuestion(e.target.value)}
+          onChange={(e) => s.selectQuestion(e.target.value)}
         >
           <option disabled value="">
             Choose a question
@@ -43,20 +52,17 @@ export function Questions({
         </select>
       </label>
       {q ? (
-        <motion.section
-          key={q.id}
-          initial={{ opacity: 0.6, y: 4 }}
-          animate={{ opacity: 1, y: 0 }}
-        >
+        <section key={q.id}>
           <hr />
           <div className="mono blue">
             {q.requirementId} / {q.priority} priority
           </div>
-          <h2>{q.question}</h2>
+          <h2 aria-live="polite">{q.question}</h2>
           <p className="muted">{q.rationale}</p>
           {q.answer && <p className="green my-3">Approved · {q.answer}</p>}
           {sim && (
             <Button
+              ref={previewTrigger}
               className="w-full mt-5"
               onClick={() => s.openSimulator(sim.id)}
             >
@@ -76,42 +82,65 @@ export function Questions({
               </Button>
             ))}
           </div>
-          <label>
-            Your answer
-            <Textarea
-              className="mt-2"
-              placeholder="Write a decision…"
-              maxLength={2000}
-              value={drafts[q.id] ?? ""}
-              onChange={(e) => set({ ...drafts, [q.id]: e.target.value })}
-            />
-          </label>
-          <div className="row mt-3">
+          {q.allowCustomAnswer && (
+            <label>
+              Your answer
+              <Textarea
+                className="mt-2"
+                placeholder="Write a decision…"
+                maxLength={2000}
+                value={drafts[q.id] ?? ""}
+                onChange={(e) => set({ ...drafts, [q.id]: e.target.value })}
+              />
+            </label>
+          )}
+          {q.status === "skipped" ? (
             <Button
-              disabled={!drafts[q.id]?.trim()}
+              className="mt-3"
               onClick={() => {
-                s.answerQuestion(q.id, drafts[q.id].trim());
-                set({ ...drafts, [q.id]: "" });
+                s.reopenQuestion(q.id);
+                picker.current?.focus();
               }}
             >
-              Approve answer
+              Reopen question
             </Button>
-            {q.status !== "answered" && (
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  s.skipQuestion(q.id);
-                  const next = pending.find(
-                    (x) => x.id !== q.id && x.status === "pending",
-                  );
-                  if (next) s.selectQuestion(next.id);
-                }}
-              >
-                Skip
-              </Button>
-            )}
-          </div>
-        </motion.section>
+          ) : (
+            <>
+              {sim && q.answer && (
+                <p className="muted my-2">
+                  Approving a written answer replaces the workflow and removes
+                  its dependent items from scope.
+                </p>
+              )}
+              <div className="row mt-3 flex-wrap">
+                <Button
+                  disabled={!drafts[q.id]?.trim()}
+                  onClick={() => {
+                    s.answerQuestion(q.id, drafts[q.id].trim());
+                    set({ ...drafts, [q.id]: "" });
+                  }}
+                >
+                  Approve answer
+                </Button>
+                {q.status !== "answered" && (
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      s.skipQuestion(q.id);
+                      const next = pending.find(
+                        (x) => x.id !== q.id && x.status === "pending",
+                      );
+                      if (next) s.selectQuestion(next.id);
+                      picker.current?.focus();
+                    }}
+                  >
+                    Skip
+                  </Button>
+                )}
+              </div>
+            </>
+          )}
+        </section>
       ) : (
         <p className="my-6">
           No question for this item. Select another requirement to review.
