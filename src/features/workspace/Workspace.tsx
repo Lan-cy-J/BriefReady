@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Copy, Printer, ArrowLeft, Check } from "lucide-react";
@@ -16,9 +16,13 @@ import {
   activeProject,
   readinessScore,
   activeRisks,
+  criticalBlockers,
 } from "@/shared/store";
 import { Simulator } from "@/features/simulator";
-import { Brief, Editable } from "./components/Brief";
+import { EvidenceText } from "./components/EvidenceText";
+import { Editable } from "./components/Editable";
+import styles from "./workspace.module.css";
+import { Brief } from "./components/Brief";
 import { Questions } from "./components/Questions";
 import { brief, clientMessage } from "./format";
 export function Workspace({ id }: { id: string }) {
@@ -29,6 +33,15 @@ export function Workspace({ id }: { id: string }) {
   useEffect(() => {
     if (hydrated) loadProject(id);
   }, [id, hydrated, loadProject]);
+  const desk = useRef<HTMLElement>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const source = desk.current?.querySelector("blockquote");
+    if (source?.clientHeight)
+      (source.querySelector("mark") ?? source).scrollIntoView?.({
+        block: "nearest",
+      });
+  }, [ui.selectedRequirementId, ui.activePanel]);
   if (!hydrated || ui.activeId !== id)
     return (
       <main className="empty" role="status">
@@ -50,8 +63,10 @@ export function Workspace({ id }: { id: string }) {
   const selected = p.requirements.find(
       (r) => r.id === ui.selectedRequirementId,
     ),
-    e = selected?.evidence[0];
+    blockers = criticalBlockers(p),
+    risks = activeRisks(p);
   async function copy(text: string) {
+    returnFocus.current = document.activeElement as HTMLElement;
     try {
       await navigator.clipboard.writeText(text);
       toast.success("Copied to clipboard");
@@ -61,7 +76,7 @@ export function Workspace({ id }: { id: string }) {
   }
   return (
     <>
-      <header className="projectbar">
+      <header className={"projectbar " + styles.bar}>
         <Brand />
         <Link href="/" className="flex items-center gap-1">
           <ArrowLeft size={16} />
@@ -105,23 +120,23 @@ export function Workspace({ id }: { id: string }) {
           </Button>
         ))}
       </nav>
-      <main className="desk" data-panel={ui.activePanel}>
-        <aside className="source">
+      <main
+        ref={desk}
+        className={"desk " + styles.desk}
+        data-panel={ui.activePanel}
+      >
+        <aside className="source" aria-label="Source and readiness">
           <div className="label">01 / Original request</div>
           <blockquote>
-            {e ? (
-              <>
-                {p.originalRequest.slice(0, e.startIndex)}
-                <mark>{e.quote}</mark>
-                {p.originalRequest.slice(e.endIndex)}
-              </>
-            ) : (
-              p.originalRequest
-            )}
+            <EvidenceText
+              source={p.originalRequest}
+              evidence={selected?.evidence}
+            />
           </blockquote>
           {selected && (
-            <p className="mono blue">
-              {selected.id} · {e ? "Source evidence" : "No direct quote"}
+            <p role="status" className="mono blue">
+              {selected.id} ·{" "}
+              {selected.evidence.length ? "Source evidence" : "No direct quote"}
             </p>
           )}
           <hr />
@@ -140,8 +155,8 @@ export function Workspace({ id }: { id: string }) {
             <h2>Readiness</h2>
           </div>
           <p className="muted my-3">{score.explanation}</p>
-          <h3>Critical blockers · {score.criticalBlockers.length}</h3>
-          {score.criticalBlockers.map((r) => (
+          <h3>Critical blockers · {blockers.length}</h3>
+          {blockers.map((r) => (
             <button
               className="block text-left py-2 orange"
               key={r.id}
@@ -152,19 +167,36 @@ export function Workspace({ id }: { id: string }) {
           ))}
           <hr />
           <h2>Scope risks</h2>
-          {activeRisks(p).map((k) => (
+          {!risks.length && (
+            <p className="muted mt-3">No open risks recorded.</p>
+          )}
+          {risks.map((k) => (
             <div key={k.id} className="mt-4">
               <b>{k.title}</b> <span className="mono orange">{k.severity}</span>
+              {k.description !== k.potentialImpact && <p>{k.description}</p>}
               <p>
-                {k.description} {k.recommendedAction}
+                <b>Impact</b> · {k.potentialImpact}
+              </p>
+              <p>
+                <b>Next step</b> · {k.recommendedAction}
               </p>
             </div>
           ))}
         </aside>
-        <Brief project={p} />
-        <Questions project={p} copy={() => copy(clientMessage(p))} />
+        <Brief key={p.id} project={p} />
+        <Questions
+          key={"questions-" + p.id}
+          project={p}
+          copy={() => copy(clientMessage(p))}
+        />
       </main>
-      <pre className="print">{brief(p)}</pre>
+      <div className={"print " + styles.output}>
+        {brief(p)
+          .split("\n\n")
+          .map((section, i) => (
+            <p key={i}>{section}</p>
+          ))}
+      </div>
       {sim && (
         <Simulator
           simulation={sim}
@@ -174,13 +206,20 @@ export function Workspace({ id }: { id: string }) {
           onApprove={s.approveWorkflow}
         />
       )}
-      <Dialog open={!!fallback} onOpenChange={() => setFallback("")}>
+      <Dialog
+        open={!!fallback}
+        onOpenChange={() => {
+          setFallback("");
+          requestAnimationFrame(() => returnFocus.current?.focus());
+        }}
+      >
         <DialogContent>
           <DialogTitle>Copy manually</DialogTitle>
           <DialogDescription>
             Clipboard access failed. Select and copy the text below.
           </DialogDescription>
           <textarea
+            autoFocus
             aria-label="Text to copy"
             className="field h-72"
             readOnly
