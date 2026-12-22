@@ -1,30 +1,35 @@
 import type { Project, Alternative } from "@/shared/contracts";
+import { activeRequirement, activeRisks, includedDeliverables } from "./scope";
 import { answer } from "./decisions";
 import { readiness } from "./readiness";
 function added<T extends { id: string }>(before: T[], after: T[]) {
   return after.filter((x) => !before.some((y) => y.id === x.id));
 }
 export function differences(before: Project, after: Project) {
-  const old = before.deliverables.filter((d) => d.includedInScope);
-  const next = after.deliverables.filter((d) => d.includedInScope);
+  const old = includedDeliverables(before);
+  const next = includedDeliverables(after);
   return {
     current: readiness(before.requirements),
     projected: readiness(after.requirements),
     addedDeliverables: added(old, next),
     removedDeliverables: added(next, old),
     newlyApplicableRequirements: added(
-      before.requirements.filter((r) => r.applicability),
-      after.requirements.filter((r) => r.applicability),
+      before.requirements.filter(activeRequirement),
+      after.requirements.filter(activeRequirement),
     ),
     newlyApplicableQuestions: added(
       before.questions.filter((q) => q.status !== "inactive"),
       after.questions.filter((q) => q.status !== "inactive"),
     ),
     resolvedRequirements: added(
-      before.requirements.filter((r) => r.status === "approved"),
-      after.requirements.filter((r) => r.status === "approved"),
+      before.requirements.filter(
+        (r) => activeRequirement(r) && r.status === "approved",
+      ),
+      after.requirements.filter(
+        (r) => activeRequirement(r) && r.status === "approved",
+      ),
     ),
-    newRisks: added(before.risks, after.risks),
+    newRisks: added(activeRisks(before), activeRisks(after)),
   };
 }
 export function previewWorkflowImpact(

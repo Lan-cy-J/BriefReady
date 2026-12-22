@@ -11,23 +11,14 @@ export const confirmedRequirements = byStatus("confirmed"),
   excludedRequirements = byStatus("excluded");
 export const pendingQuestions = (p: Project) =>
   p.questions.filter((q) => q.status === "pending" || q.status === "skipped");
-export const activeRisks = (p: Project) =>
-  p.risks.filter(
-    (k) =>
-      k.status === "open" &&
-      k.relatedRequirementIds.some((id) =>
-        p.requirements.some(
-          (r) =>
-            r.id === id &&
-            r.applicability &&
-            ["missing", "unclear"].includes(r.status),
-        ),
-      ),
-  );
 export const readinessScore = (p: Project) => readiness(p.requirements);
 export const criticalBlockers = (p: Project) =>
   readinessScore(p).criticalBlockers;
-export const includedDeliverables = (p: Project) =>
-  p.deliverables.filter((d) => d.includedInScope);
+export { activeRisks, includedDeliverables } from "@/shared/domain/scope";
+export {
+  canRestoreRequirement,
+  requiresReconsideration,
+  reconsiderationQuestion,
+} from "@/shared/domain/exclusions";
 
 export { previewWorkflowImpact } from "@/shared/domain/preview";

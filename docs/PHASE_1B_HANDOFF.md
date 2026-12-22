@@ -2,7 +2,7 @@
 
 ## Member 2 · review before approval
 
-The existing Approve answer button calls synchronous `answerQuestion`. It still records exactly the submitted text as approved. Use that route only for a deliberate direct decision. For custom interpretation add a separate Review answer button. Do not call both actions for the same submission.
+The existing Approve answer button calls synchronous `answerQuestion`. [Phase 2](PHASE_2_HANDOFF.md) now records obvious deferrals as notes and supplies the runtime mode prop. Use that route only for a deliberate direct decision. For custom interpretation add a separate Review answer button. Do not call both actions for the same submission.
 
 ```ts
 const task = useProjectStore(s => s.ui.clarification)
@@ -32,7 +32,7 @@ const reject = () => id && state.rejectClarification(id)
 
 For unresolved or partially resolved answers, label approval Save note. History records the note and the question stays open. For contradictions show earlier, conflicting, reason and question side by side. Never default to replacement. Only for a conflict on the target itself offer a separate explicit Replace previous decision action with `previewClarification(true)` and `approveClarification(id, true)`. Cross-requirement conflicts block replacement. Review the earlier item separately and retry or reject. No automatic reversal of exclusions.
 
-After approval, read `pendingQuestions(project)` again. Use `selectQuestion(id)` on an active follow-up. Inactive answers remain in history. Avoid copying UI drafts into exports. Display project.analysisMode. On the landing page coordinate a server-provided public mode flag, remove fixed demo messaging in live mode and disclose processing by Groq before submission. Never send credentials to the browser.
+After approval, read `pendingQuestions(project)` again. Use `selectQuestion(id)` on an active follow-up. Inactive answers remain in history. Avoid copying UI drafts into exports. Display project.analysisMode. On the landing page use the server-provided mode prop, remove fixed demo messaging in live mode and disclose processing by Groq before submission. Never send credentials to the browser.
 
 ## Member 3 · renderer and impact
 

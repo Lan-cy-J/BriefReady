@@ -10,9 +10,9 @@ import {
 import { question } from "./clarification";
 import { risk } from "./risk";
 import { simulation } from "./simulator";
-export const analysisInput = z.object({ originalRequest: request });
+export const analysisInput = z.strictObject({ originalRequest: request });
 export const analysisResult = project;
-const bounded = id.max(200);
+const bounded = id.max(200).refine((v) => !!v.trim());
 const summary = z.object(requirement.shape).pick({
   id: true,
   title: true,
@@ -32,7 +32,7 @@ const context = z
     projectType: category,
     objective: z.string().max(5000),
     originalRequest: request,
-    questionText: id.max(2000),
+    questionText: id.max(2000).refine((v) => !!v.trim()),
     requirement: summary,
     relevantRequirements: summary.array().min(1).max(30),
     relevantQuestions: question
@@ -64,6 +64,7 @@ const base = z.object({
   answer: id.max(2000).refine((v) => !!v.trim()),
 });
 export const clarificationInput = base
+  .strict()
   .extend({ context: context.optional() })
   .refine((input) => {
     const c = input.context;
@@ -140,9 +141,9 @@ export const clarificationResult = base.extend({
   risks: risk.array(),
   proposedDeliverables: deliverable.array(),
 });
-export const simulationInput = z.object({
+export const simulationInput = z.strictObject({
   originalRequest: request,
-  questionId: id,
+  questionId: bounded,
 });
 export const simulationResult = simulation;
 export type AnalysisResult = z.infer<typeof analysisResult>;

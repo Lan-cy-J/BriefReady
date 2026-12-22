@@ -1,3 +1,4 @@
+import { AnalysisError } from "./errors";
 import { locate, project, weights, type Project } from "@/shared/contracts";
 import { extraction, type Extraction } from "./extraction";
 import { attachComparison } from "./comparison";
@@ -50,14 +51,21 @@ export function buildProject(originalRequest: string, raw: unknown): Project {
           ? "missing"
           : "unclear"
         : classification;
-    check(
-      missing
-        ? quote === null && occurrence === 0
-        : quote !== null && Number.isSafeInteger(occurrence) && occurrence > 0,
-      "Invalid evidence",
-    );
-    const evidence =
-      quote === null ? [] : [locate(originalRequest, quote, occurrence - 1)];
+    let evidence;
+    try {
+      check(
+        missing
+          ? occurrence === 0
+          : quote !== null &&
+              Number.isSafeInteger(occurrence) &&
+              occurrence > 0,
+        "Invalid evidence",
+      );
+      evidence =
+        quote === null ? [] : [locate(originalRequest, quote, occurrence - 1)];
+    } catch {
+      throw new AnalysisError("evidence");
+    }
     check(
       Boolean(question) === (missing || status === "unclear"),
       "Invalid question relationship",

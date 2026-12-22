@@ -1,6 +1,6 @@
 # Integration recipes
 - Use intelligenceClient for live or mock analysis. Its submitAnalysis transport preserves safe errors across production Server Actions. The original analyseRequest signature remains available. See [provider details](../src/features/intelligence/README.md).
-- Member 2 follow-up before public live use: pass an optional mode flag from the server page to LandingPage, replace the hardcoded demo badge and blank-draft notice, and explain that live submissions go to Groq. Disable Clear during loading. No credential should cross this boundary.
+- The dynamic home page passes mode to LandingPage. Follow [Phase 2](PHASE_2_HANDOFF.md) for disclosure, retry timing, reconsideration, active scope and preview integration.
 - See [Phase 1B handoff](PHASE_1B_HANDOFF.md) for contextual review, deterministic simulation configurations and projected impact.
 - Workspace reads activeProject and passes Project to selectors. Call selectRequirement, selectQuestion and answerQuestion with IDs. For adaptive results validate the project ID and revision still match using the guarded requestClarification and approveClarification actions. Review proposed changes before committing. Current mock answers are local.
 - Keep Member 3's renderer behind SimulatorProps. Derive proposed effects from the selected alternative. Use onSelect for preview, onClose to discard and onApprove once on explicit consent.

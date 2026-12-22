@@ -1,3 +1,4 @@
+import { includedDeliverables } from "@/shared/domain/scope";
 import { dependencyOrder, type Project } from "@/shared/contracts";
 import { normal } from "./followUp";
 // Run on a private transaction draft. Keep inactive answers for later restoration.
@@ -29,7 +30,18 @@ export function reconcile(p: Project) {
           p.questions.some(
             (q) => q.id === parent.questionId && q.status !== "inactive",
           )));
-    for (const q of p.questions.filter((q) => q.requirementId === id)) {
+    const questions = p.questions.filter((q) => q.requirementId === id);
+    // Older projects may only carry the workflow condition on the question.
+    if (
+      questions.length &&
+      questions.every((q) => q.dependencies.length && !matches(q.dependencies))
+    )
+      r.applicability = false;
+    for (const q of questions) {
+      if (q.reconsideration) {
+        if (!r.applicability || r.status !== "excluded") q.status = "inactive";
+        continue;
+      }
       if (
         !r.applicability ||
         r.status === "excluded" ||
@@ -74,10 +86,8 @@ export function reconcile(p: Project) {
           const existing = p.deliverables.find((d) => d.id === id);
           if (existing) existing.alternativeId = a.id;
           if (
-            p.deliverables.some(
-              (d) =>
-                d.includedInScope &&
-                normal(d.title) === normal(existing?.title ?? title),
+            includedDeliverables(p).some(
+              (d) => normal(d.title) === normal(existing?.title ?? title),
             )
           )
             return;
