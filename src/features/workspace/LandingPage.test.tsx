@@ -34,3 +34,17 @@ it("blocks oversized input and retries the unmodified request after an error", a
   expect(analyseRequest.mock.calls).toEqual([[value], [value]]);
   await vi.waitFor(() => expect(push).toHaveBeenCalledWith("/project/new-id"));
 });
+
+it("only shows demo guidance when the server explicitly selects mock mode", () => {
+  const { rerender } = render(<LandingPage />);
+  fireEvent.change(screen.getByLabelText("Client request"), {
+    target: { value: "Create a logo" },
+  });
+  expect(screen.queryByText(/Demo mode/)).toBeNull();
+  expect(screen.getByText(/Groq processes/)).toBeTruthy();
+  rerender(<LandingPage mode="mock" />);
+  expect(screen.getByText(/Demo mode only/)).toBeTruthy();
+  rerender(<LandingPage mode="live" />);
+  expect(screen.queryByText(/Demo mode/)).toBeNull();
+  expect(screen.getByText(/Groq processes/)).toBeTruthy();
+});

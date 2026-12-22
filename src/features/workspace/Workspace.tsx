@@ -24,7 +24,7 @@ import { Editable } from "./components/Editable";
 import styles from "./workspace.module.css";
 import { Brief } from "./components/Brief";
 import { Questions } from "./components/Questions";
-import { brief, clientMessage } from "./format";
+import { brief, clientMessage, displayId } from "./format";
 export function Workspace({ id }: { id: string }) {
   const s = useProjectStore(),
     { hydrated, loadProject, ui } = s,
@@ -135,7 +135,7 @@ export function Workspace({ id }: { id: string }) {
           </blockquote>
           {selected && (
             <p role="status" className="mono blue">
-              {selected.id} ·{" "}
+              {displayId(selected.id)} ·{" "}
               {selected.evidence.length ? "Source evidence" : "No direct quote"}
             </p>
           )}
@@ -162,7 +162,7 @@ export function Workspace({ id }: { id: string }) {
               key={r.id}
               onClick={() => s.selectRequirement(r.id)}
             >
-              {r.id} · {r.title}
+              {displayId(r.id)} · {r.title}
             </button>
           ))}
           <hr />

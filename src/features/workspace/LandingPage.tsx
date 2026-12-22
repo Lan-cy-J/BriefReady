@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import styles from "./workspace.module.css";
 import { samples } from "@/shared/constants/samples";
-import { limit } from "@/shared/contracts";
+import { limit, type Project } from "@/shared/contracts";
 import { useProjectStore } from "@/shared/store";
 import { Brand } from "@/components/shell/Frame";
 import { Button } from "@/components/ui/button";
@@ -35,7 +35,7 @@ const examples = [
   [Dumbbell, "Fitness booking app", samples.fitness],
   [PenTool, "Branding & logo", samples.branding],
 ] as const;
-export function LandingPage() {
+export function LandingPage({ mode }: { mode?: Project["analysisMode"] } = {}) {
   const [value, set] = useState("");
   const router = useRouter();
   const s = useProjectStore(),
@@ -133,7 +133,7 @@ export function LandingPage() {
           </div>
           <textarea
             id="source"
-            aria-describedby="count feedback"
+            aria-describedby="count processing feedback"
             aria-invalid={value.length > limit || !!currentError}
             disabled={loading}
             value={value}
@@ -143,6 +143,18 @@ export function LandingPage() {
             }}
             placeholder="Paste your client’s email, chat, or project request here…"
           />
+          <p id="processing" className="text-sm muted mb-4">
+            {mode === "mock" ? (
+              "Demo requests use sample data and are not sent to Groq."
+            ) : (
+              <>
+                {mode === "live"
+                  ? "Groq processes your request for AI analysis."
+                  : "In live mode, Groq processes your request for AI analysis."}{" "}
+                Remove sensitive details before submitting.
+              </>
+            )}
+          </p>
           <div className="row action">
             <div className="samples">
               <span className="muted">Try an example</span>
@@ -194,7 +206,7 @@ export function LandingPage() {
           ) : currentError ? (
             <p role="alert">{currentError}</p>
           ) : null}
-          {custom && (
+          {mode === "mock" && custom && (
             <p className="notice">
               Demo mode only analyses exact examples. This request opens a blank
               brief for manual editing.
@@ -206,10 +218,12 @@ export function LandingPage() {
             <HardDrive size={15} />
             Saved in this browser only. Clearing data removes projects.
           </span>
-          <span className="mono">
-            <b />
-            Demo mode
-          </span>
+          {mode && (
+            <span className="mono">
+              <b />
+              {mode === "mock" ? "Demo mode" : "Live analysis"}
+            </span>
+          )}
         </div>
         {projects.length > 0 && (
           <section className="recent">
