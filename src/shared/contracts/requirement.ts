@@ -64,6 +64,7 @@ export const requirement = z
     dependencies: condition.array(),
     applicability: z.boolean(),
     exclusionReason: id.optional(),
+    parentDecisionId: id.optional(),
     previousStatus: status.optional(),
     createdAt: id,
     updatedAt: id,
@@ -83,6 +84,7 @@ export const deliverable = z.object({
   description: z.string(),
   relatedRequirementIds: id.array(),
   origin,
+  parentDecisionId: id.optional(),
   includedInScope: z.boolean(),
   checked: z.boolean(),
   editable: z.boolean(),
@@ -93,6 +95,10 @@ export const decision = z.object({
   id,
   requirementId: id,
   questionId: id.optional(),
+  resolutionStatus: z
+    .enum(["resolved", "partially_resolved", "unresolved", "contradictory"])
+    .optional(),
+  interpretation: id.optional(),
   previousValue: z.string(),
   selectedValue: id,
   source: origin,
