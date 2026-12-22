@@ -6,9 +6,19 @@ import {
   type Requirement,
   type Deliverable,
   type ClarificationResult,
-  type ScopeImpact,
 } from "@/shared/contracts";
-import { intelligenceClient } from "@/shared/services/intelligenceClient";
+import {
+  AnalysisFailure,
+  intelligenceClient,
+} from "@/shared/services/intelligenceClient";
+import { previewWorkflowImpact as projectImpact } from "@/shared/domain/preview";
+import { clarificationFor } from "@/shared/domain/context";
+import {
+  checkProposal,
+  previewProposal,
+  applyProposal,
+  stale,
+} from "@/shared/domain/proposals";
 import { answer } from "@/shared/domain/decisions";
 import { reconcile } from "@/shared/domain/dependencies";
 import { activeProject } from "./selectors";
@@ -41,11 +51,23 @@ interface Store {
   answerQuestion: Edit;
   skipQuestion: Select;
   reopenQuestion: Select;
+  requestClarification: (questionId: string, answer: string) => Promise<void>;
+  retryClarification: () => Promise<void>;
+  previewClarification: (
+    replace?: boolean,
+    include?: string[],
+  ) => ReturnType<typeof previewProposal> | undefined;
+  rejectClarification: Select;
+  approveClarification: (
+    proposalId: string,
+    replace?: boolean,
+    include?: string[],
+  ) => void;
   applyClarificationResult: (result: ClarificationResult) => void;
   openSimulator: Select;
   closeSimulator: () => void;
   selectSimulationAlternative: Select;
-  previewWorkflowImpact: () => ScopeImpact | undefined;
+  previewWorkflowImpact: () => ReturnType<typeof projectImpact>;
   approveWorkflow: () => void;
   addDeliverable: (d: Deliverable) => void;
   updateDeliverable: Edit;
@@ -72,7 +94,22 @@ export const useProjectStore = create<Store>((set, get) => {
     draft.updatedAt = now();
     if (fn(draft) === false) return;
     const next = project.parse(draft);
-    set((s) => ({ projects: s.projects.map((p) => (p.id === id ? next : p)) }));
+    set((s) => ({
+      projects: s.projects.map((p) => (p.id === id ? next : p)),
+      ui:
+        s.ui.clarification && s.ui.clarification.projectId === id
+          ? {
+              ...s.ui,
+              clarification: {
+                ...s.ui.clarification,
+                loading: false,
+                pending: undefined,
+                error: stale,
+                requestId: crypto.randomUUID(),
+              },
+            }
+          : s.ui,
+    }));
   }
   function loadProject(id: string) {
     const p = get().projects.find((p) => p.id === id),
@@ -117,6 +154,13 @@ export const useProjectStore = create<Store>((set, get) => {
       reconcile(p);
     });
   }
+  function fail(requestId: string, error: string) {
+    const state = get().ui.clarification;
+    if (state?.requestId === requestId)
+      ui({
+        clarification: { ...state, loading: false, pending: undefined, error },
+      });
+  }
   return {
     projects: [],
     ui: initial,
@@ -155,14 +199,17 @@ export const useProjectStore = create<Store>((set, get) => {
         b.updatedAt.localeCompare(a.updatedAt),
       ),
     async analyseRequest(originalRequest) {
+      if (get().ui.loading) return;
       ui({ loading: true, currentError: undefined });
       try {
         return createProject(
           await intelligenceClient.analyseRequest({ originalRequest }),
         );
-      } catch {
+      } catch (error) {
         get().setAnalysisError(
-          "Analysis unavailable. Check demo mode and try again.",
+          error instanceof AnalysisFailure
+            ? error.message
+            : "Analysis unavailable. Please try again.",
         );
       }
     },
@@ -208,7 +255,103 @@ export const useProjectStore = create<Store>((set, get) => {
         }
       }),
     answerQuestion: (id, value) => edit((p) => answer(p, id, value)),
-    applyClarificationResult: (result) =>
+    async requestClarification(questionId, value) {
+      const p = active(),
+        q = p?.questions.find((x) => x.id === questionId);
+      if (!p || !q) return;
+      const last = get().ui.clarification;
+      if (
+        last?.loading &&
+        last.questionId === questionId &&
+        last.answer === value &&
+        last.revision === p.revision
+      )
+        return;
+      const requestId = crypto.randomUUID();
+      const state = {
+        requestId,
+        questionId,
+        answer: value,
+        projectId: p.id,
+        revision: p.revision,
+        requirementId: q.requirementId,
+      };
+      ui({ clarification: { ...state, loading: true } });
+      try {
+        const input = clarificationFor(p, questionId, value);
+        const pending = await intelligenceClient.clarifyRequirement(input);
+        if (get().ui.clarification?.requestId !== requestId) return;
+        const latest = active();
+        if (
+          !latest ||
+          latest.id !== p.id ||
+          latest.revision !== p.revision ||
+          pending.questionId !== questionId ||
+          pending.requirementId !== q.requirementId ||
+          pending.answer !== value
+        )
+          return fail(requestId, stale);
+        checkProposal(latest, pending);
+        previewProposal(latest, pending);
+        ui({ clarification: { ...state, loading: false, pending } });
+      } catch (e) {
+        fail(
+          requestId,
+          e instanceof AnalysisFailure
+            ? e.message
+            : e instanceof Error && e.message === stale
+              ? stale
+              : "Check your answer and retry this question.",
+        );
+      }
+    },
+    async retryClarification() {
+      const task = get().ui.clarification;
+      if (task && active()?.id === task.projectId)
+        await get().requestClarification(task.questionId, task.answer);
+    },
+    previewClarification(replace, include) {
+      const p = active(),
+        task = get().ui.clarification;
+      if (p && task?.pending && p.revision === task.revision) {
+        try {
+          return previewProposal(p, task.pending, replace, include);
+        } catch {
+          return;
+        }
+      }
+    },
+    rejectClarification(id) {
+      const task = get().ui.clarification;
+      if (
+        task &&
+        (task.requestId === id || task.pending?.proposal?.proposalId === id)
+      )
+        ui({ clarification: undefined });
+    },
+    approveClarification(id, replace, include) {
+      const p = active(),
+        task = get().ui.clarification;
+      if (!p || !task?.pending || task.pending.proposal?.proposalId !== id)
+        return;
+      try {
+        const next = applyProposal(p, task.pending, replace, include);
+        set((s) => ({
+          projects: s.projects.map((x) => (x.id === next.id ? next : x)),
+          ui: { ...s.ui, clarification: undefined },
+        }));
+      } catch {
+        fail(
+          task.requestId,
+          p.revision !== task.revision
+            ? stale
+            : "Resolve any conflicting decisions before retrying.",
+        );
+      }
+    },
+    applyClarificationResult: (result) => {
+      if (result.proposal)
+        return get().approveClarification(result.proposal.proposalId);
       edit((p) => {
         if (
           !p.questions.some(
@@ -233,7 +376,8 @@ export const useProjectStore = create<Store>((set, get) => {
         for (const q of p.questions)
           if (result.deactivate.includes(q.id) && q.status !== "answered")
             q.status = "inactive";
-      }),
+      });
+    },
     skipQuestion: (id) =>
       edit((p) => {
         const q = p.questions.find((q) => q.id === id);
@@ -255,7 +399,11 @@ export const useProjectStore = create<Store>((set, get) => {
     },
     closeSimulator,
     selectSimulationAlternative: (alternativeId) => ui({ alternativeId }),
-    previewWorkflowImpact: () => alternative()?.scopeImpact,
+    previewWorkflowImpact: () => {
+      const p = active(),
+        a = alternative();
+      return p && a ? projectImpact(p, a) : undefined;
+    },
     approveWorkflow() {
       const s = simulation(),
         a = alternative();

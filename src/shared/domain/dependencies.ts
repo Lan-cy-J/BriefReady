@@ -1,11 +1,13 @@
-import type { Project } from "@/shared/contracts";
+import { dependencyOrder, type Project } from "@/shared/contracts";
+import { normal } from "./followUp";
 // Run on a private transaction draft. Keep inactive answers for later restoration.
 export function reconcile(p: Project) {
   const matches = (deps: Project["questions"][number]["dependencies"]) =>
     deps.every((d) => {
       const q = p.questions.find((q) => q.id === d.questionId);
       return (
-        !!q?.answer &&
+        q?.status === "answered" &&
+        !!q.answer &&
         p.requirements.some(
           (r) => r.id === q.requirementId && r.status === "approved",
         ) &&
@@ -13,29 +15,74 @@ export function reconcile(p: Project) {
           ?.alternativeId === d.alternativeId
       );
     });
-  for (const r of p.requirements) r.applicability = matches(r.dependencies);
-  for (const q of p.questions) {
-    if (
-      !matches(q.dependencies) ||
-      p.requirements.some(
-        (r) => r.id === q.requirementId && r.status === "excluded",
+  const order = dependencyOrder(p);
+  if (!order) throw Error("Invalid or circular dependencies");
+  for (const id of order) {
+    const r = p.requirements.find((r) => r.id === id)!;
+    const parent = p.decisions.find((d) => d.id === r.parentDecisionId);
+    const current =
+      parent && p.decisions.findLast((d) => d.questionId === parent.questionId);
+    r.applicability =
+      matches(r.dependencies) &&
+      (!parent ||
+        (parent.id === current?.id &&
+          p.questions.some(
+            (q) => q.id === parent.questionId && q.status !== "inactive",
+          )));
+    for (const q of p.questions.filter((q) => q.requirementId === id)) {
+      if (
+        !r.applicability ||
+        r.status === "excluded" ||
+        !matches(q.dependencies)
       )
-    )
-      q.status = "inactive";
-    else if (q.status === "inactive")
-      q.status = q.answer ? "answered" : "pending";
+        q.status = "inactive";
+      else if (q.status === "inactive")
+        q.status = q.answer ? "answered" : "pending";
+    }
   }
+  for (const d of p.deliverables)
+    if (d.parentDecisionId) {
+      const parent = p.decisions.find((x) => x.id === d.parentDecisionId);
+      d.includedInScope =
+        !!parent &&
+        p.questions.some(
+          (q) => q.id === parent.questionId && q.status === "answered",
+        ) &&
+        p.decisions.findLast((x) => x.questionId === parent.questionId)?.id ===
+          parent.id;
+    }
+  for (const d of p.deliverables)
+    if (d.alternativeId) d.includedInScope = false;
   for (const s of p.simulations)
     for (const a of s.alternatives) {
       const active = matches([
         { questionId: s.questionId, alternativeId: a.id },
       ]);
-      for (const d of p.deliverables)
-        if (d.alternativeId === a.id) d.includedInScope = active;
       if (active)
-        a.scopeImpact.additionalDeliverables.forEach((title, i) => {
-          const id = s.id + "-" + a.id + "-" + i;
-          if (!p.deliverables.some((d) => d.id === id))
+        a.scopeImpact.additionalDeliverables.forEach((title) => {
+          // Share one checklist identity across choices with the same output.
+          const owner =
+            s.alternatives.find((other) =>
+              other.scopeImpact.additionalDeliverables.includes(title),
+            ) ?? a;
+          const id =
+            s.id +
+            "-" +
+            owner.id +
+            "-" +
+            owner.scopeImpact.additionalDeliverables.indexOf(title);
+          const existing = p.deliverables.find((d) => d.id === id);
+          if (existing) existing.alternativeId = a.id;
+          if (
+            p.deliverables.some(
+              (d) =>
+                d.includedInScope &&
+                normal(d.title) === normal(existing?.title ?? title),
+            )
+          )
+            return;
+          if (existing) existing.includedInScope = true;
+          else
             p.deliverables.push({
               id,
               title,

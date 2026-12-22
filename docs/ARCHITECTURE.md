@@ -9,6 +9,8 @@ flowchart LR
   Store -->|analysis| Client[intelligenceClient]
   Client --> Actions[Next Server Actions]
   Actions --> Mock
+  Actions -->|live analysis| Groq
+  Groq --> Extraction --> ProjectBuilder --> Actions
   Store --> Domain
   Store --> Browser[localStorage]
 ```

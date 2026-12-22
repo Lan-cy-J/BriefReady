@@ -1,5 +1,6 @@
 import {
   type Project,
+  type Simulation,
   type Requirement,
   type Alternative,
   type Screen,
@@ -26,7 +27,7 @@ export function fixture(
   objective: string,
   rows: Row[],
   risks: Hazard[],
-  flow?: [number, "payment" | "booking", string, Alternative[]],
+  flow?: [number, Simulation["simulationType"], string, Alternative[]],
 ): Project {
   const originalRequest = samples[key];
   const p: Project = {

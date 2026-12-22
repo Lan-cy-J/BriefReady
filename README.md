@@ -14,7 +14,18 @@ npm run dev
 Open http://localhost:3000. Select Bakery website → Analyse request → Payment workflow → Explore visually. Try both paths before approving. Refresh to resume. Projects live only in this browser and origin. Clearing site data loses them. URLs do not transfer data.
 
 ## Modes
-No configuration needed. Optionally copy .env.example to .env.local. AI_MODE defaults to mock. Three exact samples yield demonstration data, all other text starts a manual draft. Requests reach a Next Server Action. Use synthetic examples when testing. No provider calls or authentication. Live mode fails explicitly. Groq SDK, credentials, semantic extraction, adaptive follow-ups and full prototype rendering are deferred.
+With no configuration or `AI_MODE=mock`, three exact samples yield demonstrations. Other input starts a manual draft. Mock mode never calls Groq.
+
+`npm install` includes the official groq-sdk. For live analysis set these server variables locally in .env.local or in the hosting environment and restart the server. Only the first two are required for live use.
+
+```dotenv
+AI_MODE=live
+GROQ_API_KEY=<your private Groq key>
+GROQ_MODEL=openai/gpt-oss-120b
+GROQ_TIMEOUT_MS=25000
+```
+
+Run `npm run dev`, paste a synthetic request and select Analyse request. **Live mode sends every submitted request including examples to Groq**. The landing page currently displays fixed demo copy in both modes. Projects are saved locally. Review quotes and scope before copying. Never commit keys or use NEXT_PUBLIC for credentials. See [intelligence](src/features/intelligence/README.md) for safeguards and limitations.
 
 ## Commands
 - npm run dev starts development.
