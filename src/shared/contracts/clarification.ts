@@ -1,12 +1,20 @@
 import { z } from "zod";
 import { id, priority, condition } from "./requirement";
 import { simulationType } from "./simulator";
-export const option = z.object({ id, label: id, description: z.string() });
+export const option = z.object({
+  id,
+  label: id,
+  description: z.string(),
+  resolutionStatus: z
+    .enum(["resolved", "unresolved", "partially_resolved"])
+    .optional(),
+});
 export const question = z.object({
   id,
   requirementId: id,
   question: id,
   rationale: id,
+  reconsideration: z.boolean().optional(),
   priority,
   suggestedAnswers: option.array(),
   allowCustomAnswer: z.boolean(),

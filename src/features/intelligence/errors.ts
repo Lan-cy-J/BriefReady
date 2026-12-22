@@ -8,13 +8,19 @@ export const messages = {
   timeout: "Analysis timed out. Please retry or shorten the request.",
   invalid:
     "We couldn't verify some extracted requirements. Please retry the analysis.",
+  evidence:
+    "A source quote did not match. We couldn't verify some extracted requirements. Please retry the analysis.",
+  unexpected: "Unexpected analysis error. Please retry.",
   model:
     "Groq rejected the request. Check GROQ_MODEL and strict output support.",
   unavailable:
     "Analysis is temporarily unavailable. Your request has been preserved. Please retry.",
 };
 export class AnalysisError extends Error {
-  constructor(code: keyof typeof messages) {
+  constructor(
+    readonly code: keyof typeof messages,
+    readonly retryAfterMs?: number,
+  ) {
     super(messages[code]);
   }
 }

@@ -8,24 +8,33 @@ import {
   simulationResult,
   type IntelligenceClient,
 } from "@/shared/contracts";
+import { analysisMode } from "./mode";
 import { mock } from "./mock";
 import { AnalysisError, messages } from "./errors";
 async function provider(): Promise<IntelligenceClient> {
-  switch (process.env.AI_MODE ?? "mock") {
-    case "mock":
-      return mock;
-    case "live":
-      return (await import("./groq/provider")).live;
-    default:
-      throw new AnalysisError("mode");
-  }
+  return analysisMode() === "mock"
+    ? mock
+    : (await import("./groq/provider")).live;
+}
+function failure(error: unknown): {
+  ok: false;
+  error: string;
+  retryAfterMs?: number;
+} {
+  if (!(error instanceof AnalysisError))
+    return { ok: false, error: messages.unexpected } as const;
+  return {
+    ok: false,
+    error: messages[error.code],
+    ...(error.retryAfterMs ? { retryAfterMs: error.retryAfterMs } : {}),
+  } as const;
 }
 // Expected errors must survive production Server Action error redaction.
 export async function submitAnalysis(
   input: Parameters<IntelligenceClient["analyseRequest"]>[0],
 ) {
   const parsed = analysisInput.safeParse(input);
-  if (!parsed.success) return { ok: false, error: messages.input } as const;
+  if (!parsed.success) return failure(new AnalysisError("input"));
   try {
     const data = analysisResult.parse(
       await (await provider()).analyseRequest(parsed.data),
@@ -34,11 +43,7 @@ export async function submitAnalysis(
       throw new AnalysisError("invalid");
     return { ok: true, data } as const;
   } catch (error) {
-    return {
-      ok: false,
-      error:
-        error instanceof AnalysisError ? error.message : messages.unavailable,
-    } as const;
+    return failure(error);
   }
 }
 export async function analyseRequest(
@@ -52,7 +57,7 @@ export async function submitClarification(
   input: Parameters<IntelligenceClient["clarifyRequirement"]>[0],
 ) {
   const parsed = clarificationInput.safeParse(input);
-  if (!parsed.success) return { ok: false, error: messages.context } as const;
+  if (!parsed.success) return failure(new AnalysisError("context"));
   try {
     const client = await provider();
     const data = clarificationResult.parse(
@@ -60,10 +65,7 @@ export async function submitClarification(
     );
     return { ok: true, data } as const;
   } catch (e) {
-    return {
-      ok: false,
-      error: e instanceof AnalysisError ? e.message : messages.unavailable,
-    } as const;
+    return failure(e);
   }
 }
 export async function clarifyRequirement(
@@ -76,7 +78,9 @@ export async function clarifyRequirement(
 export async function generateSimulation(
   input: Parameters<IntelligenceClient["generateSimulation"]>[0],
 ) {
+  const parsed = simulationInput.safeParse(input);
+  if (!parsed.success) throw Error(messages.input);
   return simulationResult.parse(
-    await (await provider()).generateSimulation(simulationInput.parse(input)),
+    await (await provider()).generateSimulation(parsed.data),
   );
 }

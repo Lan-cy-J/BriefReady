@@ -1,3 +1,4 @@
+import { includedDeliverables } from "@/shared/domain/scope";
 import {
   simulation,
   type Project,
@@ -52,9 +53,7 @@ export function attachComparison(
     impact.affected = [q.question];
     impact.additionalDeliverables = impact.additionalDeliverables.filter(
       (t) =>
-        !p.deliverables.some(
-          (d) => d.includedInScope && normal(d.title) === normal(t),
-        ),
+        !includedDeliverables(p).some((d) => normal(d.title) === normal(t)),
     );
     for (const [title, text] of follow) {
       if (

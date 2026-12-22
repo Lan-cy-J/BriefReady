@@ -1,10 +1,11 @@
+import { includedDeliverables } from "@/shared/domain/scope";
 import {
   clarificationResult,
   project,
   type Project,
   type ClarificationResult,
 } from "@/shared/contracts";
-import { answer } from "./decisions";
+import { answer, recordNote } from "./decisions";
 import { reconcile } from "./dependencies";
 import { differences } from "./preview";
 import { normal } from "./followUp";
@@ -87,8 +88,11 @@ export function applyProposal(
   draft.updatedAt = new Date().toISOString();
   const q = draft.questions.find((q) => q.id === result.questionId)!;
   const r = draft.requirements.find((r) => r.id === q.requirementId)!;
-  if (info.resolutionStatus === "resolved" || conflict) {
-    if (answer(draft, q.id, result.answer) === false) throw Error(stale);
+  if (
+    info.resolutionStatus === "resolved" ||
+    info.resolutionStatus === "contradictory"
+  ) {
+    if (answer(draft, q.id, result.answer) !== undefined) throw Error(stale);
     const decision = draft.decisions.at(-1)!;
     decision.interpretation = info.interpretation;
     decision.resolutionStatus = "resolved";
@@ -108,8 +112,8 @@ export function applyProposal(
     for (const d of result.proposedDeliverables) {
       if (
         include.includes(d.id) &&
-        !draft.deliverables.some(
-          (x) => x.includedInScope && normal(x.title) === normal(d.title),
+        !includedDeliverables(draft).some(
+          (x) => normal(x.title) === normal(d.title),
         )
       )
         draft.deliverables.push({
@@ -120,20 +124,14 @@ export function applyProposal(
         });
     }
   } else {
-    // Keep tentative notes in history without replacing an approved decision.
-    draft.decisions.push({
-      id: crypto.randomUUID(),
-      requirementId: r.id,
-      previousValue: q.answer ?? r.title,
-      selectedValue: result.answer,
-      source: "clarification",
-      timestamp: draft.updatedAt,
-      revision: draft.revision,
-      affectedRequirementIds: [r.id],
-      resolutionStatus: info.resolutionStatus,
-      interpretation: info.interpretation,
-    });
-    if (!q.answer) q.status = "pending";
+    recordNote(
+      draft,
+      q,
+      r,
+      result.answer,
+      info.resolutionStatus,
+      info.interpretation,
+    );
   }
   draft.risks.push(...result.risks);
   reconcile(draft);

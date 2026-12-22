@@ -159,7 +159,10 @@ export const project = shape.refine((p) => {
   );
 }, "Invalid references or evidence");
 export type Project = z.infer<typeof project>;
+export type AnalysisMode = Project["analysisMode"];
 export interface ProjectUIState {
+  analysisRequestId?: string;
+  retryAt?: number;
   clarification?: {
     requestId: string;
     projectId: string;
@@ -169,6 +172,7 @@ export interface ProjectUIState {
     answer: string;
     loading: boolean;
     error?: string;
+    retryAt?: number;
     pending?: import("./intelligence").ClarificationResult;
   };
   activeId?: string;
