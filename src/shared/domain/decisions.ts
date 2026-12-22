@@ -7,6 +7,9 @@ export function answer(p: Project, id: string, value: string, a?: Alternative) {
   if (
     !q ||
     !r ||
+    !r.applicability ||
+    r.status === "excluded" ||
+    value.length > 2000 ||
     !value.trim() ||
     q.status === "inactive" ||
     (q.status === "answered" &&
@@ -19,7 +22,7 @@ export function answer(p: Project, id: string, value: string, a?: Alternative) {
     id: crypto.randomUUID(),
     requirementId: r.id,
     questionId: id,
-    previousValue: q.answer ?? r.title,
+    previousValue: q.answer ?? r.evidence[0]?.quote ?? r.title,
     selectedValue: value,
     source,
     timestamp: p.updatedAt,

@@ -29,3 +29,5 @@ export const criticalBlockers = (p: Project) =>
   readinessScore(p).criticalBlockers;
 export const includedDeliverables = (p: Project) =>
   p.deliverables.filter((d) => d.includedInScope);
+
+export { previewWorkflowImpact } from "@/shared/domain/preview";
