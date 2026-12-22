@@ -7,6 +7,7 @@ import {
 } from "@/shared/store/selectors";
 // Keep generated follow-up references readable in the brief and panel picker.
 export function displayId(id: string) {
+  if (/^[a-f0-9]{8}-[a-f0-9-]{27}$/i.test(id)) return id.slice(0, 8);
   return id.replace(/^([RQ]-[a-f0-9]{6})[a-f0-9-]{30}(-\d+)$/i, "$1…$2");
 }
 export function clientMessage(p: Project) {

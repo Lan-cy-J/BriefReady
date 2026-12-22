@@ -99,3 +99,12 @@
 .desk :global(.req) :global(.mono) {
   max-width: 25%;
 }
+
+@media (max-width: 420px) {
+  .desk :global(.req.excluded) > button:first-child {
+    min-width: 60%;
+  }
+  .desk :global(.req.excluded) > button:last-child {
+    margin-left: auto;
+  }
+}

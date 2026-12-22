@@ -1,3 +1,4 @@
+import { ExclusionActions } from "./ExclusionActions";
 import { displayId } from "../format";
 import { Editable } from "./Editable";
 import type { Project } from "@/shared/contracts";
@@ -6,7 +7,6 @@ import {
   includedDeliverables,
   pendingQuestions,
 } from "@/shared/store";
-import { Button } from "@/components/ui/button";
 const groups = {
   confirmed: "Confirmed requirements",
   approved: "Approved decisions",
@@ -97,16 +97,11 @@ export function Brief({ project: p }: { project: Project }) {
                   save={(title) => s.updateRequirement(r.id, title)}
                 />
                 {r.status === "excluded" ? (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => {
-                      s.restoreRequirement(r.id);
-                      selectMovedRequirement(r.id);
-                    }}
-                  >
-                    Restore
-                  </Button>
+                  <ExclusionActions
+                    project={p}
+                    requirement={r}
+                    onRestore={() => selectMovedRequirement(r.id)}
+                  />
                 ) : (
                   <Editable
                     mode="exclude"

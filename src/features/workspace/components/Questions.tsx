@@ -1,3 +1,5 @@
+import { useRetryCountdown } from "../useRetryCountdown";
+import { Reconsideration } from "./ExclusionActions";
 import { displayId } from "../format";
 import { useEffect, useRef, useState } from "react";
 
@@ -25,6 +27,7 @@ export function Questions({
     task && task.projectId === p.id && task.questionId === q?.id
       ? task
       : undefined;
+  const seconds = useRetryCountdown(task?.retryAt);
   const draft = q ? drafts[q.id] : undefined;
   const answer = draft?.text.trim() ?? "";
   const chosen = q?.suggestedAnswers.find((a) => a.id === draft?.optionId);
@@ -73,7 +76,7 @@ export function Questions({
         <section key={q.id}>
           <hr />
           <div className="mono blue">
-            {q.requirementId} / {q.priority} priority
+            {displayId(q.requirementId)} / {q.priority} priority
           </div>
           <h2 aria-live="polite">{q.question}</h2>
           <p className="muted">{q.rationale}</p>
@@ -90,7 +93,13 @@ export function Questions({
               ))}
             </details>
           )}
-          {review ? (
+          {q.reconsideration ? (
+            <Reconsideration
+              question={q}
+              scope={draft?.text ?? ""}
+              onChange={(text) => set({ ...drafts, [q.id]: { text } })}
+            />
+          ) : review && !review.error ? (
             <ProposalReview
               project={p}
               task={review}
@@ -165,20 +174,32 @@ export function Questions({
                     {chosen ? (
                       <Button
                         onClick={() => {
+                          if (review) s.rejectClarification(review.requestId);
                           s.answerQuestion(q.id, chosen.label);
                           set({ ...drafts, [q.id]: { text: "" } });
                         }}
                       >
-                        Approve answer
+                        {chosen.resolutionStatus === "unresolved" ||
+                        chosen.resolutionStatus === "partially_resolved"
+                          ? "Save note"
+                          : "Approve answer"}
                       </Button>
                     ) : (
                       q.allowCustomAnswer && (
                         <>
                           <p className="muted text-sm w-full">
-                            In live mode, Groq processes your answer and
-                            relevant project details for review.
+                            Live review may send your answer, original request and
+                            relevant project details to Groq. Remove sensitive information first.
                           </p>
-                          {task?.projectId === p.id &&
+                          {review?.error && (
+                            <p role="alert" className="w-full">{review.error}</p>
+                          )}
+                          {review?.error && seconds === 0 && (
+                            <Button variant="ghost" onClick={() => s.rejectClarification(review.requestId)}>
+                              Dismiss error
+                            </Button>
+                          )}
+                          {!review && task?.projectId === p.id &&
                           list.some((x) => x.id === task.questionId) ? (
                             <Button
                               variant="outline"
@@ -188,12 +209,16 @@ export function Questions({
                             </Button>
                           ) : (
                             <Button
-                              disabled={!answer}
+                              disabled={!answer || seconds > 0}
                               onClick={() =>
-                                s.requestClarification(q.id, answer)
+                                review?.answer === answer
+                                  ? s.retryClarification()
+                                  : s.requestClarification(q.id, answer)
                               }
                             >
-                              Review answer
+                              {seconds > 0 ? (
+                                <span role="timer">Retry in {seconds}s</span>
+                              ) : review?.answer === answer ? "Retry" : "Review answer"}
                             </Button>
                           )}
                         </>

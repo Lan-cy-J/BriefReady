@@ -1,4 +1,5 @@
 "use client";
+import { useRetryCountdown } from "./useRetryCountdown";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -17,7 +18,7 @@ import {
 } from "lucide-react";
 import styles from "./workspace.module.css";
 import { samples } from "@/shared/constants/samples";
-import { limit, type Project } from "@/shared/contracts";
+import { limit, type AnalysisMode } from "@/shared/contracts";
 import { useProjectStore } from "@/shared/store";
 import { Brand } from "@/components/shell/Frame";
 import { Button } from "@/components/ui/button";
@@ -35,13 +36,13 @@ const examples = [
   [Dumbbell, "Fitness booking app", samples.fitness],
   [PenTool, "Branding & logo", samples.branding],
 ] as const;
-export function LandingPage({ mode }: { mode?: Project["analysisMode"] } = {}) {
+export function LandingPage({ mode = "mock" }: { mode?: AnalysisMode } = {}) {
   const [value, set] = useState("");
   const router = useRouter();
   const s = useProjectStore(),
     projects = s.getRecentProjects();
-  const { loading, currentError } = s.ui,
-    custom = value.trim() && !examples.some((e) => e[2] === value);
+  const seconds = useRetryCountdown(s.ui.retryAt);
+  const { loading, currentError } = s.ui;
   return (
     <>
       <header className="top">
@@ -89,7 +90,7 @@ export function LandingPage({ mode }: { mode?: Project["analysisMode"] } = {}) {
           className="sheet"
           onSubmit={async (e) => {
             e.preventDefault();
-            if (loading || !s.hydrated || value.length > limit) return;
+            if (loading || seconds > 0 || !s.hydrated || value.length > limit) return;
             if (!value.trim()) {
               s.setAnalysisError(
                 "Paste a request or choose an example to start.",
@@ -144,16 +145,9 @@ export function LandingPage({ mode }: { mode?: Project["analysisMode"] } = {}) {
             placeholder="Paste your client’s email, chat, or project request here…"
           />
           <p id="processing" className="text-sm muted mb-4">
-            {mode === "mock" ? (
-              "Demo requests use sample data and are not sent to Groq."
-            ) : (
-              <>
-                {mode === "live"
-                  ? "Groq processes your request for AI analysis."
-                  : "In live mode, Groq processes your request for AI analysis."}{" "}
-                Remove sensitive details before submitting.
-              </>
-            )}
+            {mode === "live"
+              ? "Groq processes your request for live AI analysis. Remove sensitive details before submitting."
+              : "Demo mode uses built-in examples. Other text opens a manual draft."}
           </p>
           <div className="row action">
             <div className="samples">
@@ -178,13 +172,15 @@ export function LandingPage({ mode }: { mode?: Project["analysisMode"] } = {}) {
             </div>
             <Button
               type="submit"
-              disabled={loading || value.length > limit || !s.hydrated}
+              disabled={loading || seconds > 0 || value.length > limit || !s.hydrated}
             >
               {loading ? (
                 <>
                   <LoaderCircle className="animate-spin" />
                   Analysing…
                 </>
+              ) : seconds > 0 ? (
+                <span role="timer">Retry in {seconds}s</span>
               ) : (
                 <>
                   {currentError && value.trim()
@@ -206,17 +202,11 @@ export function LandingPage({ mode }: { mode?: Project["analysisMode"] } = {}) {
           ) : currentError ? (
             <p role="alert">{currentError}</p>
           ) : null}
-          {mode === "mock" && custom && (
-            <p className="notice">
-              Demo mode only analyses exact examples. This request opens a blank
-              brief for manual editing.
-            </p>
-          )}
         </div>
         <div className="row footnote">
           <span>
             <HardDrive size={15} />
-            Saved in this browser only. Clearing data removes projects.
+            Saved projects stay in this browser. Clearing data removes them.
           </span>
           {mode && (
             <span className="mono">

@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   render,
   screen,
   fireEvent,
   waitFor,
 } from "@testing-library/react";
-import { intelligenceClient } from "@/shared/services/intelligenceClient";
+import { AnalysisFailure, intelligenceClient } from "@/shared/services/intelligenceClient";
 vi.mock("server-only", () => ({}));
 import { bakery } from "@/shared/fixtures/bakery";
 import { locate } from "@/shared/contracts";
@@ -19,14 +20,15 @@ import { brief, clientMessage } from "./format";
 afterEach(() => {
   cleanup();
   useProjectStore.setState(useProjectStore.getInitialState());
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
 });
 
-function open() {
+function open(project = bakery) {
   vi.stubEnv("AI_MODE", "mock");
   useProjectStore.setState({ hydrated: true });
-  const id = useProjectStore.getState().createProject(bakery);
+  const id = useProjectStore.getState().createProject(project);
   render(<Workspace id={id} />);
 }
 const current = () => activeProject(useProjectStore.getState())!;
@@ -237,4 +239,71 @@ it("lets the reviewer cancel a pending request and keep the draft", async () => 
   click("Cancel review");
   expect(screen.getByDisplayValue("Waiting for the client")).toBeTruthy();
   expect(current().revision).toBe(1);
+});
+
+it("keeps original exclusions pending until explicit agreement on new scope", () => {
+  const project = structuredClone(bakery);
+  const phrase = "No delivery.";
+  project.originalRequest += " " + phrase;
+  project.requirements.push({
+    ...project.requirements[0],
+    id: "delivery",
+    title: "No delivery",
+    status: "excluded",
+    exclusionReason: phrase,
+    evidence: [locate(project.originalRequest, phrase)],
+  });
+  open(project);
+  expect(screen.queryByText("Restore")).toBeNull();
+  click("Reconsider");
+  expect(screen.getByLabelText("Agreed new scope")).toHaveProperty("value", "");
+  expect(clientMessage(current())).toContain(phrase);
+  expect(screen.queryByText("Review answer")).toBeNull();
+  click("Cancel reconsideration");
+  expect(clientMessage(current())).not.toContain(phrase);
+  click("Reconsider");
+  change("Review questions", "Q-06");
+  click("Review exclusion");
+  change("Agreed new scope", "Maybe");
+  const agree = "The client has agreed to this revised scope.";
+  fireEvent.click(screen.getByLabelText(agree));
+  click("Approve revised scope");
+  expect(current().requirements.at(-1)?.status).toBe("excluded");
+  change("Agreed new scope", "Local delivery");
+  expect(screen.getByLabelText(agree)).toHaveProperty("checked", false);
+  fireEvent.click(screen.getByLabelText(agree));
+  click("Approve revised scope");
+  expect(current().requirements.at(-1)?.status).toBe("approved");
+  expect(brief(current())).toContain("Local delivery");
+  expect(clientMessage(current())).not.toContain(phrase);
+});
+
+it("preserves an edited answer during the countdown without retrying automatically", async () => {
+  open();
+  vi.useFakeTimers();
+  const send = vi.spyOn(intelligenceClient, "clarifyRequirement")
+    .mockRejectedValueOnce(new AnalysisFailure("Please wait", 2000));
+  change("Your answer", "Late August");
+  await act(async () => { click("Review answer"); });
+  act(() => { vi.advanceTimersByTime(0); });
+  expect(screen.getByRole("timer").textContent).toBe("Retry in 2s");
+  change("Your answer", "September");
+  expect(screen.getByRole("timer").closest("button")?.disabled).toBe(true);
+  act(() => { vi.advanceTimersByTime(2000); });
+  expect(send).toHaveBeenCalledTimes(1);
+  await act(async () => { click("Review answer"); });
+  expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ answer: "September" }));
+});
+
+it("labels a deferred option as a note and leaves the question open", () => {
+  const project = structuredClone(bakery);
+  const q = project.questions.find(item => item.id === "Q-06")!;
+  q.suggestedAnswers.push({
+    id: "defer", label: "Confirm later", description: "", resolutionStatus: "unresolved",
+  });
+  open(project);
+  click("Confirm later");
+  click("Save note");
+  expect(current().questions.find(item => item.id === q.id)?.status).toBe("pending");
+  expect(current().decisions.at(-1)?.resolutionStatus).toBe("unresolved");
 });
