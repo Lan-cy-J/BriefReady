@@ -17,7 +17,12 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Prototype } from "./components/Prototype";
-import { labels } from "./workflows/impact";
+import { ImpactComparison } from "./components/ImpactComparison";
+import {
+  activeProject,
+  previewWorkflowImpact,
+  useProjectStore,
+} from "@/shared/store";
 import { validPath } from "./workflows/validate";
 import styles from "./components/preview.module.css";
 
@@ -55,6 +60,18 @@ function Review({
   const selected = unique && a && valid.includes(a) ? a : undefined;
   const [reviewing, setReviewing] = useState(false);
   const review = reviewing && !!selected;
+  const project = useProjectStore(activeProject);
+  // Workspace passes the canonical simulation. Fixture IDs can repeat across projects.
+  const columns = review
+    ? valid.map((option) => ({
+        option,
+        impact: project?.simulations.includes(s)
+          ? previewWorkflowImpact(project, option)
+          : undefined,
+      }))
+    : [];
+  const unavailable =
+    !!project && !columns.some((c) => c.option === selected && c.impact);
   const title = useRef<HTMLHeadingElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const previous = useRef(review);
@@ -147,72 +164,37 @@ function Review({
             </div>
           </div>
           {review && selected && (
-            <div className={styles.comparison}>
-              <table aria-label="Workflow comparison">
-                <thead>
-                  <tr>
-                    <th scope="col">Project scope</th>
-                    {valid.map((x) => (
-                      <th scope="col" key={x.id} data-active={x === selected}>
-                        {x.title}
-                        {x === selected && <span>Selected</span>}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {(
-                    [["complexity", "Build complexity"], ...labels] as const
-                  ).map(([key, label]) => {
-                    if (
-                      key !== "complexity" &&
-                      !valid.some((x) => x.scopeImpact[key].length)
-                    )
-                      return null;
-                    return (
-                      <tr key={key}>
-                        <th scope="row">{label}</th>
-                        {valid.map((x) => (
-                          <td key={x.id} data-active={x === selected}>
-                            <strong aria-hidden="true">
-                              {x.title}
-                              {x === selected ? " (selected)" : ""}
-                            </strong>
-                            {key === "complexity" ? (
-                              x.scopeImpact[key]
-                            ) : x.scopeImpact[key].length ? (
-                              <ul>
-                                {x.scopeImpact[key].map((v, i) => (
-                                  <li key={i}>{v}</li>
-                                ))}
-                              </ul>
-                            ) : (
-                              "None listed"
-                            )}
-                          </td>
-                        ))}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <ImpactComparison
+              columns={columns}
+              selected={selected}
+              standalone={!project}
+            />
           )}
         </div>
         <footer>
           {review && selected ? (
             <>
               <div className={styles.decision}>
-                <strong>Approve “{selected.proposedDecision}”?</strong> This
-                updates your brief, checklist and follow-up questions.
+                {unavailable ? (
+                  <span role="alert">
+                    Impact unavailable. Close and reopen the workflow from an
+                    active question.
+                  </span>
+                ) : (
+                  <>
+                    <strong>Approve “{selected.proposedDecision}”?</strong> This
+                    updates your brief, checklist and follow-up questions.
+                  </>
+                )}
               </div>
               <Button variant="ghost" onClick={() => setReviewing(false)}>
                 <ArrowLeft />
                 Back to preview
               </Button>
               <Button
+                disabled={unavailable}
                 onClick={() => {
-                  if (!submitted.current) {
+                  if (!unavailable && !submitted.current) {
                     submitted.current = true;
                     onApprove();
                   }
