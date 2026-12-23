@@ -1,10 +1,7 @@
+import { activeRequirement } from "./scope";
 import type { Requirement } from "@/shared/contracts";
 export function readiness(requirements: Requirement[]) {
-  const all = requirements.filter(
-    (r) =>
-      r.applicability &&
-      !(r.status === "excluded" && r.exclusionReason?.trim()),
-  );
+  const all = requirements.filter(activeRequirement);
   const resolved = all.filter((r) =>
     ["approved", "confirmed"].includes(r.status),
   );

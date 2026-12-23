@@ -1,3 +1,4 @@
+import { AnalysisError } from "./errors";
 import { z } from "zod";
 import {
   priority,
@@ -6,6 +7,7 @@ import {
   type ClarificationInput,
   type ClarificationResult,
 } from "@/shared/contracts";
+import { tentativeStatus } from "@/shared/domain/resolution";
 import { followUp, normal } from "@/shared/domain/followUp";
 
 const text = z.string().refine((v) => !!v.trim() && v.length <= 500);
@@ -135,7 +137,7 @@ export function buildClarification(
       !prior.includes(x.quote) ||
       c.relevantRequirements[x.earlier - 1].status === "missing"
     )
-      throw Error("Missing prior statement");
+      throw new AnalysisError("evidence");
     return {
       requirementId: c.relevantRequirements[x.earlier - 1].id,
       earlier: prior,
@@ -145,17 +147,12 @@ export function buildClarification(
     };
   });
   let status = data.status;
-  if (
-    /^(?:i(?:'m| am)? )?(?:not sure|unsure|undecided|i don't know|tbd)\b/i.test(
-      answer.trim(),
-    )
-  )
-    status = "unresolved";
-  else if (
-    /\b(maybe|possibly|whenever possible)\b/i.test(answer) &&
-    status === "resolved"
-  )
-    status = "partially_resolved";
+  const tentative = tentativeStatus(
+    answer,
+    c.relevantQuestions.find((q) => q.id === questionId)?.suggestedAnswers,
+  );
+  if (tentative && (status === "resolved" || tentative === "unresolved"))
+    status = tentative;
   if (contradictions.length) status = "contradictory";
   if (status === "contradictory" && !contradictions.length)
     throw Error("Missing conflict");

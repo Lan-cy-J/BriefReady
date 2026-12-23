@@ -19,6 +19,11 @@ import {
   applyProposal,
   stale,
 } from "@/shared/domain/proposals";
+import {
+  canRestoreRequirement,
+  startReview,
+  finishReview,
+} from "@/shared/domain/exclusions";
 import { answer } from "@/shared/domain/decisions";
 import { reconcile } from "@/shared/domain/dependencies";
 import { activeProject } from "./selectors";
@@ -47,6 +52,9 @@ interface Store {
   addRequirement: (r: Requirement) => void;
   excludeRequirement: Edit;
   restoreRequirement: Select;
+  startReconsideration: Select;
+  cancelReconsideration: Select;
+  approveReconsideration: Edit;
   selectQuestion: Select;
   answerQuestion: Edit;
   skipQuestion: Select;
@@ -145,20 +153,26 @@ export const useProjectStore = create<Store>((set, get) => {
     simulation()?.alternatives.find((a) => a.id === get().ui.alternativeId);
   const closeSimulator = () =>
     ui({ activeSimulationId: undefined, alternativeId: undefined });
-  function changeRequirement(id: string, fn: (r: Requirement) => void) {
+  function changeRequirement(id: string, fn: (r: Requirement) => void | false) {
     edit((p) => {
       const r = p.requirements.find((r) => r.id === id);
       if (!r) return false;
-      fn(r);
+      if (fn(r) === false) return false;
       r.updatedAt = p.updatedAt;
       reconcile(p);
     });
   }
-  function fail(requestId: string, error: string) {
+  function fail(requestId: string, error: string, retryAt?: number) {
     const state = get().ui.clarification;
     if (state?.requestId === requestId)
       ui({
-        clarification: { ...state, loading: false, pending: undefined, error },
+        clarification: {
+          ...state,
+          loading: false,
+          pending: undefined,
+          error,
+          retryAt,
+        },
       });
   }
   return {
@@ -199,21 +213,46 @@ export const useProjectStore = create<Store>((set, get) => {
         b.updatedAt.localeCompare(a.updatedAt),
       ),
     async analyseRequest(originalRequest) {
-      if (get().ui.loading) return;
-      ui({ loading: true, currentError: undefined });
+      const { loading, retryAt } = get().ui;
+      if (loading) return;
+      if (retryAt && retryAt > Date.now()) {
+        ui({
+          currentError:
+            "Please retry in " +
+            Math.ceil((retryAt - Date.now()) / 1000) +
+            " seconds.",
+        });
+        return;
+      }
+      const analysisRequestId = crypto.randomUUID();
+      ui({
+        loading: true,
+        currentError: undefined,
+        analysisRequestId,
+        retryAt: undefined,
+      });
       try {
-        return createProject(
-          await intelligenceClient.analyseRequest({ originalRequest }),
-        );
+        const data = await intelligenceClient.analyseRequest({
+          originalRequest,
+        });
+        if (get().ui.analysisRequestId === analysisRequestId)
+          return createProject(data);
       } catch (error) {
-        get().setAnalysisError(
-          error instanceof AnalysisFailure
-            ? error.message
-            : "Analysis unavailable. Please try again.",
-        );
+        if (get().ui.analysisRequestId !== analysisRequestId) return;
+        const failure = error instanceof AnalysisFailure ? error : undefined;
+        ui({
+          loading: false,
+          analysisRequestId: undefined,
+          currentError:
+            failure?.message ?? "Analysis unavailable. Please try again.",
+          retryAt: failure?.retryAfterMs
+            ? Date.now() + failure.retryAfterMs
+            : undefined,
+        });
       }
     },
-    setAnalysisError: (currentError) => ui({ currentError, loading: false }),
+    setAnalysisError: (currentError) =>
+      ui({ currentError, loading: false, analysisRequestId: undefined }),
     clearAnalysisError: () => ui({ currentError: undefined }),
     setPanel: (activePanel) => ui({ activePanel }),
     selectRequirement(id) {
@@ -241,20 +280,27 @@ export const useProjectStore = create<Store>((set, get) => {
     excludeRequirement: (id, reason) => {
       if (reason.trim())
         changeRequirement(id, (r) => {
-          if (r.status !== "excluded") r.previousStatus = r.status;
+          if (r.status === "excluded" || !r.applicability) return false;
+          r.previousStatus = r.status;
           r.status = "excluded";
           r.exclusionReason = reason;
         });
     },
     restoreRequirement: (id) =>
       changeRequirement(id, (r) => {
-        if (r.previousStatus) {
-          r.status = r.previousStatus;
-          delete r.exclusionReason;
-          delete r.previousStatus;
-        }
+        if (!canRestoreRequirement(r)) return false;
+        r.status = r.previousStatus!;
+        delete r.exclusionReason;
+        delete r.previousStatus;
       }),
-    answerQuestion: (id, value) => edit((p) => answer(p, id, value)),
+    startReconsideration: (id) => edit((p) => startReview(p, id)),
+    cancelReconsideration: (qid) => edit((p) => finishReview(p, qid)),
+    approveReconsideration: (qid, title) =>
+      edit((p) => finishReview(p, qid, title)),
+    answerQuestion: (id, value) =>
+      edit((p) => {
+        if (answer(p, id, value) === false) return false;
+      }),
     async requestClarification(questionId, value) {
       const p = active(),
         q = p?.questions.find((x) => x.id === questionId);
@@ -276,6 +322,17 @@ export const useProjectStore = create<Store>((set, get) => {
         revision: p.revision,
         requirementId: q.requirementId,
       };
+      if (last?.retryAt && last.retryAt > Date.now()) {
+        ui({
+          clarification: {
+            ...state,
+            loading: false,
+            retryAt: last.retryAt,
+            error: last.error,
+          },
+        });
+        return;
+      }
       ui({ clarification: { ...state, loading: true } });
       try {
         const input = clarificationFor(p, questionId, value);
@@ -302,6 +359,9 @@ export const useProjectStore = create<Store>((set, get) => {
             : e instanceof Error && e.message === stale
               ? stale
               : "Check your answer and retry this question.",
+          e instanceof AnalysisFailure && e.retryAfterMs
+            ? Date.now() + e.retryAfterMs
+            : undefined,
         );
       }
     },
@@ -361,7 +421,9 @@ export const useProjectStore = create<Store>((set, get) => {
           )
         )
           return false;
-        if (answer(p, result.questionId, result.answer) === false) return false;
+        const outcome = answer(p, result.questionId, result.answer);
+        if (outcome === false) return false;
+        if (outcome === "note") return;
         p.requirements.push(
           ...result.proposals.filter((r) => r.status === "missing"),
         );
@@ -407,7 +469,11 @@ export const useProjectStore = create<Store>((set, get) => {
     approveWorkflow() {
       const s = simulation(),
         a = alternative();
-      if (s && a) edit((p) => answer(p, s.questionId, a.proposedDecision, a));
+      if (s && a)
+        edit((p) => {
+          if (answer(p, s.questionId, a.proposedDecision, a) === false)
+            return false;
+        });
       closeSimulator();
     },
     addDeliverable: (d) =>

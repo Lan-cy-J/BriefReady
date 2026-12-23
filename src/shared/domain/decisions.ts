@@ -1,5 +1,34 @@
-import type { Project, Alternative } from "@/shared/contracts";
+import type {
+  Project,
+  Alternative,
+  ClarificationQuestion,
+  Requirement,
+} from "@/shared/contracts";
+import { tentativeStatus } from "./resolution";
 import { reconcile } from "./dependencies";
+// Notes intentionally have no questionId so they cannot supersede a workflow.
+export function recordNote(
+  p: Project,
+  q: ClarificationQuestion,
+  r: Requirement,
+  value: string,
+  resolutionStatus: "unresolved" | "partially_resolved",
+  interpretation?: string,
+) {
+  p.decisions.push({
+    id: crypto.randomUUID(),
+    requirementId: r.id,
+    previousValue: q.answer ?? r.title,
+    selectedValue: value,
+    source: "clarification",
+    timestamp: p.updatedAt,
+    revision: p.revision,
+    affectedRequirementIds: [r.id],
+    resolutionStatus,
+    interpretation,
+  });
+  if (!q.answer) q.status = "pending";
+}
 export function answer(p: Project, id: string, value: string, a?: Alternative) {
   const q = p.questions.find((q) => q.id === id);
   const r = p.requirements.find((r) => r.id === q?.requirementId);
@@ -17,6 +46,11 @@ export function answer(p: Project, id: string, value: string, a?: Alternative) {
       previous?.alternativeId === a?.id)
   )
     return false;
+  const status = !a && tentativeStatus(value, q.suggestedAnswers);
+  if (status) {
+    recordNote(p, q, r, value, status);
+    return "note";
+  }
   const source = a ? "simulation" : "clarification";
   p.decisions.push({
     id: crypto.randomUUID(),
