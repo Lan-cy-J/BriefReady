@@ -1,3 +1,4 @@
+import { currentScope, objectiveNeedsReview } from "@/shared/domain/scope";
 import { ExclusionActions } from "./ExclusionActions";
 import { displayId } from "../format";
 import { Editable } from "./Editable";
@@ -41,6 +42,20 @@ export function Brief({ project: p }: { project: Project }) {
         </p>
       )}
       <h3>Objective</h3>
+      {objectiveNeedsReview(p) && (
+        <div className="notice" role="alert">
+          <strong>Review required</strong>
+          <p>
+            Check your saved objective against the current scope below. Edit the
+            wording or replace it with this summary.
+          </p>
+          <p>{currentScope(p)}</p>
+          <button className="blue" onClick={s.resetObjective}>
+            Use current scope as objective
+          </button>
+          <h3>Saved wording for review</h3>
+        </div>
+      )}
       <Editable
         multiline
         label="Objective"
@@ -69,15 +84,19 @@ export function Brief({ project: p }: { project: Project }) {
                   onClick={() => s.selectRequirement(r.id)}
                 >
                   <span className="mono" title={r.id}>
-                    {displayId(r.id)}
+                    {displayId(p, r.id)}
                   </span>
                   <span>
                     {r.title}
                     {r.origin === "reviewer" && (
                       <small className="muted"> · edited</small>
                     )}
-                    {r.description && (
-                      <strong className="block green">{r.description}</strong>
+                    {r.description && r.status !== "excluded" && (
+                      <strong className="block green">
+                        {r.status === "confirmed" && r.evidence.length
+                          ? r.evidence.map((e) => "“" + e.quote + "”").join(" ")
+                          : r.description}
+                      </strong>
                     )}
                     {r.exclusionReason && (
                       <small className="block">
@@ -183,7 +202,7 @@ export function Brief({ project: p }: { project: Project }) {
           }}
           key={q.id}
         >
-          {displayId(q.id)} · {q.question}{" "}
+          {displayId(p, q.id)} · {q.question}{" "}
           {q.status === "skipped" && <small className="amber">Skipped</small>}
         </button>
       ))}

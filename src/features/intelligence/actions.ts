@@ -65,7 +65,19 @@ export async function submitClarification(
     );
     return { ok: true, data } as const;
   } catch (e) {
-    return failure(e);
+    const result = failure(e);
+    if (
+      !(e instanceof AnalysisError) ||
+      ["evidence", "invalid", "unexpected", "timeout", "unavailable"].includes(
+        e.code,
+      )
+    )
+      return {
+        ...result,
+        error:
+          "We couldn't verify this answer. Check it and retry the clarification.",
+      };
+    return result;
   }
 }
 export async function clarifyRequirement(

@@ -1,3 +1,4 @@
+import { currentScope, objectiveNeedsReview } from "./scope";
 import {
   clarificationInput,
   type Project,
@@ -47,7 +48,10 @@ export function clarificationFor(
       revision: p.revision,
       originalRequest: p.originalRequest,
       projectType: p.projectType,
-      objective: p.objective,
+      objective: (objectiveNeedsReview(p)
+        ? currentScope(p)
+        : p.objective
+      ).slice(0, 5000),
       questionText: q.question,
       requirement: r,
       relevantRequirements,

@@ -32,6 +32,8 @@ const shape = z.object({
   originalRequest: request,
   projectType: category,
   objective: z.string(),
+  originalObjective: z.string().optional(),
+  reviewedScope: z.string().optional(),
   requirements: requirement.array(),
   questions: question.array(),
   risks: risk.array(),
@@ -49,6 +51,10 @@ export function dependencyOrder(p: z.infer<typeof shape>) {
   const parents = new Map(p.requirements.map((r) => [r.id, new Set<string>()]));
   for (const r of p.requirements) {
     const edges = parents.get(r.id)!;
+    if (r.capabilityId) {
+      if (!parents.has(r.capabilityId)) return;
+      edges.add(r.capabilityId);
+    }
     const parent = p.decisions.find((d) => d.id === r.parentDecisionId);
     if (r.parentDecisionId && !parent?.questionId) return;
     if (parent) edges.add(parent.requirementId);

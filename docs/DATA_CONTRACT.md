@@ -661,3 +661,11 @@ interface Store {
   setPanel: (panel: ProjectUIState["activePanel"]) => void;
 }
 ~~~
+
+## Current scope and evidence
+
+Version 1 remains readable. A requirement may have a capabilityId linking an implementation or acceptance decision to the confirmed output it depends on. Dependency ordering rejects cycles. Excluding the capability deactivates the dependent branch without deleting decisions. Use includedDeliverables for the current checklist. Approved details replace the unedited parent item.
+
+For new projects originalObjective stores the generated text, objective is the current wording and reviewedScope records the scope at the last manual save. A missing reviewedScope means automatic updates. Older saved wording with unknown provenance requires review. Use resetObjective for explicit reconciliation. Review status is separate from weighted clarity.
+
+Original evidence offsets always index originalRequest. Conflict proposals use separate verbatim spans for prior evidence and the submitted answer. Display numbers are project-local labels only. Never use them for lookups or writes.

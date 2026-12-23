@@ -20,6 +20,7 @@ const question = z.strictObject({
   simulation: simulationType.nullable(),
 });
 const item = z.strictObject({
+  capability: z.number().optional(),
   title: text,
   description: text,
   category: text,
@@ -42,6 +43,9 @@ export const responseFormat = {
   json_schema: {
     name: "brief",
     strict: true,
-    schema: z.toJSONSchema(extraction, { target: "draft-7" }),
+    schema: z.toJSONSchema(
+      extraction.extend({ requirements: z.array(item.required()) }),
+      { target: "draft-7" },
+    ),
   },
 } as const;

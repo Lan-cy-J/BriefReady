@@ -25,6 +25,7 @@ import {
   finishReview,
 } from "@/shared/domain/exclusions";
 import { answer } from "@/shared/domain/decisions";
+import { currentScope, syncObjective } from "@/shared/domain/scope";
 import { reconcile } from "@/shared/domain/dependencies";
 import { activeProject } from "./selectors";
 import { restore, key, serialize } from "./persistence";
@@ -81,6 +82,7 @@ interface Store {
   updateDeliverable: Edit;
   toggleDeliverable: Select;
   removeDeliverable: Select;
+  resetObjective: () => void;
   updateObjective: Select;
   updateProjectTitle: Select;
   updateBriefSection: (
@@ -101,6 +103,7 @@ export const useProjectStore = create<Store>((set, get) => {
     draft.revision++;
     draft.updatedAt = now();
     if (fn(draft) === false) return;
+    syncObjective(draft);
     const next = project.parse(draft);
     set((s) => ({
       projects: s.projects.map((p) => (p.id === id ? next : p)),
@@ -142,6 +145,7 @@ export const useProjectStore = create<Store>((set, get) => {
       createdAt: stamp,
       updatedAt: stamp,
     });
+    if (p.requirements.length) syncObjective(p);
     set((s) => ({ projects: [p, ...s.projects] }));
     loadProject(id);
     return id;
@@ -483,7 +487,10 @@ export const useProjectStore = create<Store>((set, get) => {
     updateDeliverable: (id, title) =>
       edit((p) => {
         const d = p.deliverables.find((d) => d.id === id);
-        if (d?.editable && title.trim()) d.title = title;
+        if (d?.editable && title.trim()) {
+          d.title = title;
+          d.origin = "reviewer";
+        }
       }),
     toggleDeliverable: (id) =>
       edit((p) => {
@@ -494,11 +501,19 @@ export const useProjectStore = create<Store>((set, get) => {
       edit((p) => {
         p.deliverables = p.deliverables.filter((d) => d.id !== id);
       }),
+    resetObjective: () =>
+      edit((p) => {
+        delete p.reviewedScope;
+      }),
     updateObjective: (value) => get().updateBriefSection("objective", value),
     updateProjectTitle: (value) =>
       get().renameProject(get().ui.activeId!, value),
     updateBriefSection: (key, value) =>
       edit((p) => {
+        if (key === "objective") {
+          p.originalObjective ??= p.objective;
+          p.reviewedScope = currentScope(p);
+        }
         p[key] = value;
       }),
   };

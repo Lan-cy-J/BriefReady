@@ -1,3 +1,4 @@
+import { reviewRequired } from "@/shared/domain/scope";
 import styles from "../workspace.module.css";
 import { Editable } from "./Editable";
 import {
@@ -25,7 +26,7 @@ export function History({ projects }: { projects: Project[] }) {
         {p.title}
         <small className="block muted">
           {new Date(p.updatedAt).toLocaleString()} · {readinessScore(p).score}%
-          ready
+          {reviewRequired(p) ? "clarity · Review required" : "ready"}
         </small>
       </Link>
       <Editable

@@ -1,4 +1,8 @@
-import { includedDeliverables } from "@/shared/domain/scope";
+import {
+  activeRequirement,
+  syncObjective,
+  includedDeliverables,
+} from "@/shared/domain/scope";
 import { dependencyOrder, type Project } from "@/shared/contracts";
 import { normal } from "./followUp";
 // Run on a private transaction draft. Keep inactive answers for later restoration.
@@ -24,6 +28,10 @@ export function reconcile(p: Project) {
     const current =
       parent && p.decisions.findLast((d) => d.questionId === parent.questionId);
     r.applicability =
+      (!r.capabilityId ||
+        p.requirements.some(
+          (x) => x.id === r.capabilityId && activeRequirement(x),
+        )) &&
       matches(r.dependencies) &&
       (!parent ||
         (parent.id === current?.id &&
@@ -106,4 +114,5 @@ export function reconcile(p: Project) {
             });
         });
     }
+  syncObjective(p);
 }
