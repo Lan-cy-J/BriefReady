@@ -8,7 +8,10 @@ import {
   fireEvent,
   waitFor,
 } from "@testing-library/react";
-import { AnalysisFailure, intelligenceClient } from "@/shared/services/intelligenceClient";
+import {
+  AnalysisFailure,
+  intelligenceClient,
+} from "@/shared/services/intelligenceClient";
 vi.mock("server-only", () => ({}));
 import { bakery } from "@/shared/fixtures/bakery";
 import { locate } from "@/shared/contracts";
@@ -281,29 +284,45 @@ it("keeps original exclusions pending until explicit agreement on new scope", ()
 it("preserves an edited answer during the countdown without retrying automatically", async () => {
   open();
   vi.useFakeTimers();
-  const send = vi.spyOn(intelligenceClient, "clarifyRequirement")
+  const send = vi
+    .spyOn(intelligenceClient, "clarifyRequirement")
     .mockRejectedValueOnce(new AnalysisFailure("Please wait", 2000));
   change("Your answer", "Late August");
-  await act(async () => { click("Review answer"); });
-  act(() => { vi.advanceTimersByTime(0); });
+  await act(async () => {
+    click("Review answer");
+  });
+  act(() => {
+    vi.advanceTimersByTime(0);
+  });
   expect(screen.getByRole("timer").textContent).toBe("Retry in 2s");
   change("Your answer", "September");
   expect(screen.getByRole("timer").closest("button")?.disabled).toBe(true);
-  act(() => { vi.advanceTimersByTime(2000); });
+  act(() => {
+    vi.advanceTimersByTime(2000);
+  });
   expect(send).toHaveBeenCalledTimes(1);
-  await act(async () => { click("Review answer"); });
-  expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ answer: "September" }));
+  await act(async () => {
+    click("Review answer");
+  });
+  expect(send).toHaveBeenLastCalledWith(
+    expect.objectContaining({ answer: "September" }),
+  );
 });
 
 it("labels a deferred option as a note and leaves the question open", () => {
   const project = structuredClone(bakery);
-  const q = project.questions.find(item => item.id === "Q-06")!;
+  const q = project.questions.find((item) => item.id === "Q-06")!;
   q.suggestedAnswers.push({
-    id: "defer", label: "Confirm later", description: "", resolutionStatus: "unresolved",
+    id: "defer",
+    label: "Confirm later",
+    description: "",
+    resolutionStatus: "unresolved",
   });
   open(project);
   click("Confirm later");
   click("Save note");
-  expect(current().questions.find(item => item.id === q.id)?.status).toBe("pending");
+  expect(current().questions.find((item) => item.id === q.id)?.status).toBe(
+    "pending",
+  );
   expect(current().decisions.at(-1)?.resolutionStatus).toBe("unresolved");
 });

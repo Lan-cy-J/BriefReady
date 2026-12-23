@@ -1,5 +1,9 @@
 import { useState } from "react";
-import type { ClarificationQuestion, Project, Requirement } from "@/shared/contracts";
+import type {
+  ClarificationQuestion,
+  Project,
+  Requirement,
+} from "@/shared/contracts";
 import {
   activeProject,
   canRestoreRequirement,
@@ -11,7 +15,9 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 
 export function ExclusionActions({
-  project, requirement, onRestore,
+  project,
+  requirement,
+  onRestore,
 }: {
   project: Project;
   requirement: Requirement;
@@ -21,10 +27,14 @@ export function ExclusionActions({
   const id = requirement.id;
   if (canRestoreRequirement(requirement))
     return (
-      <Button size="sm" variant="ghost" onClick={() => {
-        s.restoreRequirement(id);
-        onRestore();
-      }}>
+      <Button
+        size="sm"
+        variant="ghost"
+        onClick={() => {
+          s.restoreRequirement(id);
+          onRestore();
+        }}
+      >
         Restore
       </Button>
     );
@@ -38,7 +48,9 @@ export function ExclusionActions({
     if (!pending) return;
     s.selectQuestion(pending.id);
     s.setPanel("Questions");
-    requestAnimationFrame(() => document.getElementById("revised-scope")?.focus());
+    requestAnimationFrame(() =>
+      document.getElementById("revised-scope")?.focus(),
+    );
   }
   return (
     <Button size="sm" variant="outline" onClick={review}>
@@ -48,7 +60,9 @@ export function ExclusionActions({
 }
 
 export function Reconsideration({
-  question, scope, onChange,
+  question,
+  scope,
+  onChange,
 }: {
   question: ClarificationQuestion;
   scope: string;
@@ -95,16 +109,28 @@ export function Reconsideration({
         />
       </label>
       <label className="flex items-start gap-2">
-        <input type="checkbox" checked={agreed}
-          onChange={(event) => setAgreed(event.target.checked)} />
+        <input
+          type="checkbox"
+          checked={agreed}
+          onChange={(event) => setAgreed(event.target.checked)}
+        />
         The client has agreed to this revised scope.
       </label>
       <small className="muted">
-        Add any new checklist items separately. Check the objective and acceptance notes for outdated wording.
+        Add any new checklist items separately. Check the objective and
+        acceptance notes for outdated wording.
       </small>
-      {error && <p role="alert">The exclusion is unchanged. Enter a definite new scope and check that this review is still current.</p>}
+      {error && (
+        <p role="alert">
+          The exclusion is unchanged. Enter a definite new scope and check that
+          this review is still current.
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
-        <Button disabled={!agreed || !scope.trim()} onClick={() => finish(true)}>
+        <Button
+          disabled={!agreed || !scope.trim()}
+          onClick={() => finish(true)}
+        >
           Approve revised scope
         </Button>
         <Button variant="outline" onClick={() => finish(false)}>

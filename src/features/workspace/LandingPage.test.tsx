@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { it, expect, vi, afterEach } from "vitest";
-import { act, cleanup, render, screen, fireEvent } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  fireEvent,
+} from "@testing-library/react";
 import { useProjectStore } from "@/shared/store";
 import { limit } from "@/shared/contracts";
 import { LandingPage } from "./LandingPage";
@@ -61,9 +67,13 @@ it("counts down to a manual retry without changing the request", () => {
     target: { value: "A small shop" },
   });
   expect(screen.getByRole("timer").textContent).toBe("Retry in 2s");
-  act(() => { vi.advanceTimersByTime(1000); });
+  act(() => {
+    vi.advanceTimersByTime(1000);
+  });
   expect(screen.getByRole("timer").textContent).toBe("Retry in 1s");
-  act(() => { vi.advanceTimersByTime(1000); });
+  act(() => {
+    vi.advanceTimersByTime(1000);
+  });
   expect(analyseRequest).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText("Analyse request"));
   expect(analyseRequest).toHaveBeenCalledWith("A small shop");

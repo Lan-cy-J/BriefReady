@@ -90,7 +90,8 @@ export function LandingPage({ mode = "mock" }: { mode?: AnalysisMode } = {}) {
           className="sheet"
           onSubmit={async (e) => {
             e.preventDefault();
-            if (loading || seconds > 0 || !s.hydrated || value.length > limit) return;
+            if (loading || seconds > 0 || !s.hydrated || value.length > limit)
+              return;
             if (!value.trim()) {
               s.setAnalysisError(
                 "Paste a request or choose an example to start.",
@@ -172,7 +173,9 @@ export function LandingPage({ mode = "mock" }: { mode?: AnalysisMode } = {}) {
             </div>
             <Button
               type="submit"
-              disabled={loading || seconds > 0 || value.length > limit || !s.hydrated}
+              disabled={
+                loading || seconds > 0 || value.length > limit || !s.hydrated
+              }
             >
               {loading ? (
                 <>

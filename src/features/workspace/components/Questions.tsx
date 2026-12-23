@@ -188,18 +188,27 @@ export function Questions({
                       q.allowCustomAnswer && (
                         <>
                           <p className="muted text-sm w-full">
-                            Live review may send your answer, original request and
-                            relevant project details to Groq. Remove sensitive information first.
+                            Live review may send your answer, original request
+                            and relevant project details to Groq. Remove
+                            sensitive information first.
                           </p>
                           {review?.error && (
-                            <p role="alert" className="w-full">{review.error}</p>
+                            <p role="alert" className="w-full">
+                              {review.error}
+                            </p>
                           )}
                           {review?.error && seconds === 0 && (
-                            <Button variant="ghost" onClick={() => s.rejectClarification(review.requestId)}>
+                            <Button
+                              variant="ghost"
+                              onClick={() =>
+                                s.rejectClarification(review.requestId)
+                              }
+                            >
                               Dismiss error
                             </Button>
                           )}
-                          {!review && task?.projectId === p.id &&
+                          {!review &&
+                          task?.projectId === p.id &&
                           list.some((x) => x.id === task.questionId) ? (
                             <Button
                               variant="outline"
@@ -218,7 +227,11 @@ export function Questions({
                             >
                               {seconds > 0 ? (
                                 <span role="timer">Retry in {seconds}s</span>
-                              ) : review?.answer === answer ? "Retry" : "Review answer"}
+                              ) : review?.answer === answer ? (
+                                "Retry"
+                              ) : (
+                                "Review answer"
+                              )}
                             </Button>
                           )}
                         </>
