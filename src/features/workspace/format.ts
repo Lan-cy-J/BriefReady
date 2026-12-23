@@ -5,6 +5,11 @@ import {
   pendingQuestions,
   readinessScore,
 } from "@/shared/store/selectors";
+// Keep generated follow-up references readable in the brief and panel picker.
+export function displayId(id: string) {
+  if (/^[a-f0-9]{8}-[a-f0-9-]{27}$/i.test(id)) return id.slice(0, 8);
+  return id.replace(/^([RQ]-[a-f0-9]{6})[a-f0-9-]{30}(-\d+)$/i, "$1…$2");
+}
 export function clientMessage(p: Project) {
   const qs = pendingQuestions(p);
   return qs.length
@@ -51,7 +56,7 @@ export function brief(p: Project) {
       label,
       ...rows.map((r) =>
         [
-          r.id,
+          displayId(r.id),
           r.title,
           r.origin === "reviewer"
             ? "Reviewer edit"
@@ -100,7 +105,7 @@ export function brief(p: Project) {
     questions.length ? "Client questions" : "No open client questions",
     ...questions.map(
       (q) =>
-        q.id +
+        displayId(q.id) +
         " · " +
         q.question +
         (q.status === "skipped" ? " (skipped)" : ""),

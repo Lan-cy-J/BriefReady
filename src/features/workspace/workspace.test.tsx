@@ -1,12 +1,18 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   render,
   screen,
   fireEvent,
   waitFor,
 } from "@testing-library/react";
+import {
+  AnalysisFailure,
+  intelligenceClient,
+} from "@/shared/services/intelligenceClient";
+vi.mock("server-only", () => ({}));
 import { bakery } from "@/shared/fixtures/bakery";
 import { locate } from "@/shared/contracts";
 import { useProjectStore, activeProject } from "@/shared/store";
@@ -17,12 +23,15 @@ import { brief, clientMessage } from "./format";
 afterEach(() => {
   cleanup();
   useProjectStore.setState(useProjectStore.getInitialState());
+  vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
-function open() {
+function open(project = bakery) {
+  vi.stubEnv("AI_MODE", "mock");
   useProjectStore.setState({ hydrated: true });
-  const id = useProjectStore.getState().createProject(bakery);
+  const id = useProjectStore.getState().createProject(project);
   render(<Workspace id={id} />);
 }
 const current = () => activeProject(useProjectStore.getState())!;
@@ -105,4 +114,215 @@ it("copies saved checklist edits alongside unresolved questions", async () => {
   expect(writeText.mock.calls[0][0]).toContain(
     "How should customers pay for cakes?",
   );
+});
+
+it.each(["I'm not sure yet.", "Maybe next month"])(
+  "keeps %s out of approved scope",
+  async (text) => {
+    open();
+    click("Flexible launch");
+    change("Your answer", text);
+    const before = brief(current());
+    click("Review answer");
+    await screen.findByText("Save note");
+    expect(brief(current())).toBe(before);
+    expect(screen.queryByText("Approve proposal")).toBeNull();
+    click("Save note");
+    expect(current().questions.find((q) => q.id === "Q-06")?.status).toBe(
+      "pending",
+    );
+    expect(brief(current())).toBe(before);
+    expect(screen.getByText("Saved notes (1)")).toBeTruthy();
+  },
+);
+
+it("keeps a failed draft, retries, rejects and only opens a follow-up on approval", async () => {
+  open();
+  vi.spyOn(intelligenceClient, "clarifyRequirement").mockRejectedValueOnce(
+    Error(),
+  );
+  change("Review questions", "Q-07");
+  change("Your answer", "UPI after approval");
+  click("Review answer");
+  expect(screen.getByText("Cancel review")).toBeTruthy();
+  fireEvent.click(await screen.findByText("Retry"));
+  await screen.findByText("Suggested follow-up questions");
+  expect(brief(current())).not.toContain("UPI");
+  click("Reject proposal");
+  expect(screen.getByDisplayValue("UPI after approval")).toBeTruthy();
+  expect(current().revision).toBe(1);
+  click("Review answer");
+  fireEvent.click(await screen.findByText("Approve proposal"));
+  expect(current().revision).toBe(2);
+  expect(useProjectStore.getState().ui.activeQuestionId).toBe(
+    current().questions.at(-1)?.id,
+  );
+  expect(clientMessage(current())).toContain("verify the UPI payment");
+});
+
+it.each(["R-06", "R-05"])(
+  "guards replacement for conflicts on %s",
+  async (requirementId) => {
+    open();
+    click("Flexible launch");
+    click("Approve answer");
+    const original = intelligenceClient.clarifyRequirement;
+    vi.spyOn(intelligenceClient, "clarifyRequirement").mockImplementation(
+      async (input) => {
+        const result = await original(input);
+        result.proposal!.resolutionStatus = "contradictory";
+        result.proposal!.contradictions = [
+          {
+            requirementId,
+            earlier: "Flexible launch",
+            conflicting: input.answer,
+            reason: "Date change",
+            question: "Which date?",
+          },
+        ];
+        return result;
+      },
+    );
+    change("Your answer", "End of February");
+    click("Review answer");
+    await screen.findByText("Which date?");
+    expect(screen.queryByText("Approve proposal")).toBeNull();
+    expect(current().decisions).toHaveLength(1);
+    if (requirementId === "R-06") {
+      click("Replace previous decision");
+      expect(current().decisions.at(-1)?.previousValue).toBe("Flexible launch");
+    } else {
+      expect(screen.queryByText("Replace previous decision")).toBeNull();
+      click("Reject proposal");
+      expect(current().decisions).toHaveLength(1);
+    }
+  },
+);
+
+it("previews only explicitly selected deliverables before adding them to scope", async () => {
+  open();
+  const original = intelligenceClient.clarifyRequirement;
+  vi.spyOn(intelligenceClient, "clarifyRequirement").mockImplementation(
+    async (input) => {
+      const result = await original(input);
+      result.proposedDeliverables = ["Launch report", "Staff training"].map(
+        (title, i) => ({
+          ...bakery.deliverables[0],
+          id: "optional-" + i,
+          title,
+          origin: "system_proposal",
+          relatedRequirementIds: [input.requirementId],
+          includedInScope: false,
+        }),
+      );
+      return result;
+    },
+  );
+  change("Your answer", "September");
+  click("Review answer");
+  const option = await screen.findByLabelText("Launch report");
+  expect((option as HTMLInputElement).checked).toBe(false);
+  expect(screen.queryByText("Added to scope")).toBeNull();
+  fireEvent.click(option);
+  expect(screen.getByText("Added to scope")).toBeTruthy();
+  expect(brief(current())).not.toContain("Launch report");
+  click("Approve proposal");
+  expect(brief(current())).toContain("[ ] Launch report");
+  expect(brief(current())).not.toContain("Staff training");
+});
+
+it("lets the reviewer cancel a pending request and keep the draft", async () => {
+  open();
+  vi.spyOn(intelligenceClient, "clarifyRequirement").mockImplementation(
+    () => new Promise(() => {}),
+  );
+  change("Your answer", "Waiting for the client");
+  click("Review answer");
+  expect(screen.queryByText("Review answer")).toBeNull();
+  click("Cancel review");
+  expect(screen.getByDisplayValue("Waiting for the client")).toBeTruthy();
+  expect(current().revision).toBe(1);
+});
+
+it("keeps original exclusions pending until explicit agreement on new scope", () => {
+  const project = structuredClone(bakery);
+  const phrase = "No delivery.";
+  project.originalRequest += " " + phrase;
+  project.requirements.push({
+    ...project.requirements[0],
+    id: "delivery",
+    title: "No delivery",
+    status: "excluded",
+    exclusionReason: phrase,
+    evidence: [locate(project.originalRequest, phrase)],
+  });
+  open(project);
+  expect(screen.queryByText("Restore")).toBeNull();
+  click("Reconsider");
+  expect(screen.getByLabelText("Agreed new scope")).toHaveProperty("value", "");
+  expect(clientMessage(current())).toContain(phrase);
+  expect(screen.queryByText("Review answer")).toBeNull();
+  click("Cancel reconsideration");
+  expect(clientMessage(current())).not.toContain(phrase);
+  click("Reconsider");
+  change("Review questions", "Q-06");
+  click("Review exclusion");
+  change("Agreed new scope", "Maybe");
+  const agree = "The client has agreed to this revised scope.";
+  fireEvent.click(screen.getByLabelText(agree));
+  click("Approve revised scope");
+  expect(current().requirements.at(-1)?.status).toBe("excluded");
+  change("Agreed new scope", "Local delivery");
+  expect(screen.getByLabelText(agree)).toHaveProperty("checked", false);
+  fireEvent.click(screen.getByLabelText(agree));
+  click("Approve revised scope");
+  expect(current().requirements.at(-1)?.status).toBe("approved");
+  expect(brief(current())).toContain("Local delivery");
+  expect(clientMessage(current())).not.toContain(phrase);
+});
+
+it("preserves an edited answer during the countdown without retrying automatically", async () => {
+  open();
+  vi.useFakeTimers();
+  const send = vi
+    .spyOn(intelligenceClient, "clarifyRequirement")
+    .mockRejectedValueOnce(new AnalysisFailure("Please wait", 2000));
+  change("Your answer", "Late August");
+  await act(async () => {
+    click("Review answer");
+  });
+  act(() => {
+    vi.advanceTimersByTime(0);
+  });
+  expect(screen.getByRole("timer").textContent).toBe("Retry in 2s");
+  change("Your answer", "September");
+  expect(screen.getByRole("timer").closest("button")?.disabled).toBe(true);
+  act(() => {
+    vi.advanceTimersByTime(2000);
+  });
+  expect(send).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    click("Review answer");
+  });
+  expect(send).toHaveBeenLastCalledWith(
+    expect.objectContaining({ answer: "September" }),
+  );
+});
+
+it("labels a deferred option as a note and leaves the question open", () => {
+  const project = structuredClone(bakery);
+  const q = project.questions.find((item) => item.id === "Q-06")!;
+  q.suggestedAnswers.push({
+    id: "defer",
+    label: "Confirm later",
+    description: "",
+    resolutionStatus: "unresolved",
+  });
+  open(project);
+  click("Confirm later");
+  click("Save note");
+  expect(current().questions.find((item) => item.id === q.id)?.status).toBe(
+    "pending",
+  );
+  expect(current().decisions.at(-1)?.resolutionStatus).toBe("unresolved");
 });

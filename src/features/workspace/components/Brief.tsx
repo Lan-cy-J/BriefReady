@@ -1,3 +1,5 @@
+import { ExclusionActions } from "./ExclusionActions";
+import { displayId } from "../format";
 import { Editable } from "./Editable";
 import type { Project } from "@/shared/contracts";
 import {
@@ -5,7 +7,6 @@ import {
   includedDeliverables,
   pendingQuestions,
 } from "@/shared/store";
-import { Button } from "@/components/ui/button";
 const groups = {
   confirmed: "Confirmed requirements",
   approved: "Approved decisions",
@@ -26,15 +27,17 @@ export function Brief({ project: p }: { project: Project }) {
       <div className="row label blue">
         <span>02 / Project brief</span>
         <span>
-          {p.analysisMode === "mock" ? "Demo · " : ""}Rev{" "}
+          {p.analysisMode === "mock" ? "Demo · " : "Live · "}Rev{" "}
           {String(p.revision).padStart(2, "0")}
         </span>
       </div>
       <h1>{p.title}</h1>
       {!p.requirements.length && (
         <p className="notice">
-          Manual draft. Demo analysis only supports unmodified examples. No
-          requirements were inferred.
+          {p.analysisMode === "mock"
+            ? "Manual draft. Demo analysis only supports unmodified examples. "
+            : ""}
+          No requirements were inferred.
         </p>
       )}
       <h3>Objective</h3>
@@ -65,7 +68,9 @@ export function Brief({ project: p }: { project: Project }) {
                   aria-pressed={r.id === s.ui.selectedRequirementId}
                   onClick={() => s.selectRequirement(r.id)}
                 >
-                  <span className="mono">{r.id}</span>
+                  <span className="mono" title={r.id}>
+                    {displayId(r.id)}
+                  </span>
                   <span>
                     {r.title}
                     {r.origin === "reviewer" && (
@@ -92,16 +97,11 @@ export function Brief({ project: p }: { project: Project }) {
                   save={(title) => s.updateRequirement(r.id, title)}
                 />
                 {r.status === "excluded" ? (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => {
-                      s.restoreRequirement(r.id);
-                      selectMovedRequirement(r.id);
-                    }}
-                  >
-                    Restore
-                  </Button>
+                  <ExclusionActions
+                    project={p}
+                    requirement={r}
+                    onRestore={() => selectMovedRequirement(r.id)}
+                  />
                 ) : (
                   <Editable
                     mode="exclude"
@@ -183,7 +183,7 @@ export function Brief({ project: p }: { project: Project }) {
           }}
           key={q.id}
         >
-          {q.id} · {q.question}{" "}
+          {displayId(q.id)} · {q.question}{" "}
           {q.status === "skipped" && <small className="amber">Skipped</small>}
         </button>
       ))}
