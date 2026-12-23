@@ -542,6 +542,11 @@ export const useProjectStore = create<Store>((set, get) => {
       }),
   };
 });
+// An immediate reload can cancel a queued Web Lock before it reaches storage.
+function warnDuringSave(event: BeforeUnloadEvent) {
+  event.preventDefault();
+  event.returnValue = true;
+}
 let pendingWrites = 0;
 let syncing = false;
 function refresh() {
@@ -589,7 +594,8 @@ useProjectStore.subscribe((s, prev) => {
     s.storageError
   )
     return;
-  pendingWrites++;
+  if (!pendingWrites++ && typeof window !== "undefined")
+    window.addEventListener("beforeunload", warnDuringSave);
   useProjectStore.setState({ saving: true });
   async function persist() {
     try {
@@ -610,6 +616,8 @@ useProjectStore.subscribe((s, prev) => {
       useProjectStore.setState({ storageError: true });
     } finally {
       if (!--pendingWrites) {
+        if (typeof window !== "undefined")
+          window.removeEventListener("beforeunload", warnDuringSave);
         useProjectStore.setState({ saving: false });
         refresh();
       }
