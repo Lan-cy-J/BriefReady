@@ -18,6 +18,8 @@ export function Editable({
   multiline?: boolean;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
+  const [original, setOriginal] = useState(value);
+  const changed = original !== value;
   const trigger = useRef<HTMLButtonElement>(null);
   const action =
     mode === "exclude" ? "Exclude" : mode === "add" ? "Add" : "Save";
@@ -32,7 +34,10 @@ export function Editable({
       ref: trigger,
       "aria-label": name,
       title: name,
-      onClick: () => setDraft(value),
+      onClick: () => {
+        setOriginal(value);
+        setDraft(value);
+      },
     };
     return mode === "text" ? (
       <button className="editable" {...props}>
@@ -51,6 +56,7 @@ export function Editable({
       className="grow min-w-0 flex flex-wrap gap-2 py-2 items-center"
       onSubmit={(e) => {
         e.preventDefault();
+        if (changed) return;
         const text = draft.trim();
         if (!text && !multiline) return;
         if (text !== value) save(text);
@@ -75,7 +81,13 @@ export function Editable({
           onChange={(e) => setDraft(e.target.value)}
         />
       </label>
-      <Button size="sm" disabled={!multiline && !draft.trim()}>
+      {changed && (
+        <p role="alert">
+          The saved value changed while you were editing. Copy your draft and
+          reopen the editor to review the latest version.
+        </p>
+      )}
+      <Button size="sm" disabled={changed || (!multiline && !draft.trim())}>
         {action}
       </Button>
       <Button type="button" size="sm" variant="ghost" onClick={close}>

@@ -388,3 +388,12 @@ it("syncs only a derived checklist title, preserving checks and independent edit
   });
   expect(brief(current())).toContain("[x] Custom checklist");
 });
+it("prevents a rename draft overwriting a more recent project name", () => {
+  open();
+  click("Edit Project title");
+  change("Project title", "Older draft");
+  act(() => useProjectStore.getState().updateProjectTitle("Other tab"));
+  expect(screen.getByDisplayValue("Older draft")).toBeTruthy();
+  expect(screen.getByText("Save").hasAttribute("disabled")).toBe(true);
+  expect(current().title).toBe("Other tab");
+});

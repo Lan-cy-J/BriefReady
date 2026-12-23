@@ -89,3 +89,37 @@ it.each([0, 2, 99])(
       expect(() => buildProject("modern logo modern logo", data)).toThrow();
   },
 );
+it("avoids redundant content ownership questions and does not infer conditional offers", () => {
+  const source = "A website. I will provide photos and copy.";
+  const ownership: Extraction["requirements"][number] = {
+    ...output("Content ownership", ""),
+    quote: null,
+    occurrence: 0,
+    status: "open",
+    question: {
+      text: "Who will supply content?",
+      why: "Needed",
+      simulation: null,
+      options: [],
+      risk: null,
+    },
+    deliverable: false,
+  };
+  const data = {
+    ...brand,
+    category: "website" as const,
+    requirements: [output("Site", "website"), ownership],
+  };
+  const p = buildProject(source, data);
+  expect(p.questions.some((q) => q.question.includes("supply"))).toBe(false);
+  expect(
+    p.requirements.filter((r) => r.category === "responsibility"),
+  ).toHaveLength(2);
+  const conditional = buildProject(
+    "A website. I will provide photos if available.",
+    data,
+  );
+  expect(
+    conditional.requirements.some((r) => r.category === "responsibility"),
+  ).toBe(false);
+});

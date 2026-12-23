@@ -122,18 +122,14 @@ export function coverDecisions(data: Extraction, source: string) {
       "Who will supply the site's copy and images?",
       "Agree on who prepares content before launch.",
     );
-  if (
-    !design &&
-    !substantial &&
-    !(
-      outputs.length &&
-      ["marketing", "writing", "data_analytics"].includes(data.category)
-    ) &&
-    (!web ||
-      !outputs.some((r) => r.deliverable) ||
-      !/\b(?:website|app|platform|portal|store)\b/i.test(source))
-  )
-    return;
+  const contentProject =
+    outputs.length > 0 &&
+    ["marketing", "writing", "data_analytics"].includes(data.category);
+  const webProject =
+    web &&
+    outputs.some((r) => r.deliverable) &&
+    /\b(?:website|app|platform|portal|store)\b/i.test(source);
+  if (!(design || substantial || contentProject || webProject)) return;
   if (
     !/\b(?:no (?:fixed )?(?:deadline|timeline|rush)|flexible (?:launch|timing|timeline|deadline)|(?:timeline|deadline|timing|schedule) (?:is )?flexible|whenever|by \d+|by (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*|within \d+ (?:days?|weeks?|months?)|20\d\d-\d\d-\d\d)\b/i.test(
       source,
@@ -148,7 +144,7 @@ export function coverDecisions(data: Extraction, source: string) {
     );
   if (
     !rows.some((r) => r.category === "acceptance") &&
-    !/\b(?:no (?:formal )?(?:sign.off|approval|acceptance)|accepted when|sign.off when|acceptance criteria:)/i.test(
+    !/\b(?:no (?:formal )?(?:sign.off|acceptance)|accepted when|sign.off when|acceptance criteria:)/i.test(
       source,
     )
   )
@@ -224,16 +220,26 @@ export function coverResponsibilities(data: Extraction, source: string) {
       )
     )
       continue;
+    const suppliesBoth = assets[0][1].test(quote) && assets[1][1].test(quote);
     for (const [asset, pattern] of assets) {
       if (!pattern.test(quote)) continue;
       const existing = data.requirements.find(
         (r) =>
           (pattern.test(r.title) ||
-            (r.status === "open" && pattern.test(r.question?.text ?? ""))) &&
+            (r.status === "open" &&
+              (pattern.test(r.question?.text ?? "") ||
+                (suppliesBoth &&
+                  /content|assets/i.test(r.question?.text ?? ""))))) &&
           ((r.status === "confirmed" && r.quote && quote.includes(r.quote)) ||
             (r.status === "open" &&
               !r.quote &&
-              /who (?:will )?(?:provid|suppl)/i.test(r.question?.text ?? "") &&
+              /who (?:will |is |should )?(?:provid|suppl|responsible for)/i.test(
+                r.question?.text ?? "",
+              ) &&
+              !assets.some(
+                ([, test]) =>
+                  test.test(r.question?.text ?? "") && !test.test(quote),
+              ) &&
               !r.question?.simulation)),
       );
       if (existing) {
@@ -250,7 +256,10 @@ export function coverResponsibilities(data: Extraction, source: string) {
       }
       if (
         data.requirements.some(
-          (r) => pattern.test(r.title) && r.status === "excluded",
+          (r) =>
+            pattern.test(r.title) &&
+            (r.status === "excluded" ||
+              (r.category === "responsibility" && r.status === "confirmed")),
         )
       )
         continue;

@@ -296,3 +296,17 @@ it("reports timeout and lets the user retry", async () => {
   respond(example());
   expect(await store().analyseRequest(originalRequest)).toBeTruthy();
 });
+
+it("handles greeting-only input without inference and canonicalizes unique quotes in one call", async () => {
+  const greeting = await submitAnalysis({ originalRequest: "Hello!" });
+  expect(greeting.ok || greeting.error).toMatch(/describe what/i);
+  expect(http).not.toHaveBeenCalled();
+  const data = example();
+  data.requirements[0].occurrence = 2;
+  data.requirements[3].quote = "website";
+  respond(data);
+  const verified = await run();
+  expect(verified.requirements[0].evidence[0].quote).toBe("website");
+  expect(verified.requirements[3].status).toBe("unclear");
+  expect(http).toHaveBeenCalledTimes(1);
+});
