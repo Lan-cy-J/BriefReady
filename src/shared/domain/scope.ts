@@ -8,9 +8,26 @@ export function includedDeliverables(p: Project) {
   const active = new Set(
     p.requirements.filter(activeRequirement).map((r) => r.id),
   );
+  const detailed = new Set(
+    p.deliverables.flatMap((d) =>
+      d.includedInScope && (d.alternativeId || d.parentDecisionId)
+        ? p.requirements
+            .filter(
+              (r) => active.has(r.id) && d.relatedRequirementIds.includes(r.id),
+            )
+            .map((r) => r.capabilityId)
+        : [],
+    ),
+  );
   return p.deliverables.filter(
     (d) =>
       d.includedInScope &&
+      !(
+        d.origin === "client_request" &&
+        !d.checked &&
+        d.relatedRequirementIds.length === 1 &&
+        detailed.has(d.relatedRequirementIds[0])
+      ) &&
       (!d.relatedRequirementIds.length ||
         d.relatedRequirementIds.some((id) => active.has(id))),
   );
@@ -29,3 +46,42 @@ export const activeRisks = (p: Project) =>
         ),
       ),
   );
+
+export function currentScope(p: Project) {
+  const items = p.requirements
+    .filter(
+      (r) =>
+        r.applicability &&
+        (r.status === "confirmed" || r.status === "approved"),
+    )
+    .map((r) => {
+      if (r.status === "confirmed") return r.title;
+      const decision = p.decisions.findLast(
+        (d) => d.requirementId === r.id && d.questionId,
+      );
+      return decision?.selectedValue === r.title
+        ? r.title
+        : r.title + " — " + (decision?.selectedValue ?? r.description);
+    });
+  return [...new Set(items)].join(" · ") || "Scope awaiting confirmation";
+}
+
+export function syncObjective(p: Project) {
+  p.originalObjective ??= p.objective;
+  if (p.reviewedScope === undefined) p.objective = currentScope(p);
+}
+export function objectiveNeedsReview(p: Project) {
+  return p.reviewedScope !== undefined && p.reviewedScope !== currentScope(p);
+}
+export function reviewRequired(p: Project) {
+  return (
+    objectiveNeedsReview(p) ||
+    p.questions.some((q) => q.reconsideration && q.status === "pending") ||
+    p.requirements.some(
+      (r) =>
+        activeRequirement(r) &&
+        r.category === "contradiction" &&
+        r.status !== "approved",
+    )
+  );
+}

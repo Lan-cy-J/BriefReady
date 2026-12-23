@@ -326,3 +326,14 @@ it("labels a deferred option as a note and leaves the question open", () => {
   );
   expect(current().decisions.at(-1)?.resolutionStatus).toBe("unresolved");
 });
+
+it("exports readable IDs, exact evidence and the original request", () => {
+  const p = structuredClone(bakery);
+  const q = p.questions[0];
+  q.id = crypto.randomUUID();
+  const output = brief(p);
+  expect(output).toContain(p.originalRequest);
+  expect(output).toContain(p.requirements[0].evidence[0].quote);
+  expect(output).toContain("Q-01 · " + q.requirementId);
+  expect(output).not.toContain(q.id);
+});

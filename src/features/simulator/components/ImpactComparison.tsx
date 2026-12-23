@@ -57,12 +57,23 @@ function explanation(i: Impact) {
   const open = i.newlyApplicableRequirements
     .filter((r) => r.status === "missing" || r.status === "unclear")
     .map((r) => r.title);
-  const resolved = i.resolvedRequirements.map((r) => r.title);
+  const restored = i.newlyApplicableRequirements.filter(
+    (r) => r.status === "approved",
+  );
+  const resolved = i.resolvedRequirements
+    .filter((r) => !restored.some((x) => x.id === r.id))
+    .map((r) => r.title);
   const facts = [];
   if (p.score < c.score && open.length && p.resolvedWeight >= c.resolvedWeight)
     facts.push("The added decisions lower readiness until they are answered.");
   if (p.score > c.score && open.length && p.totalWeight >= c.totalWeight)
     facts.push("Resolved work outweighs the new open decisions.");
+  if (restored.length)
+    facts.push(
+      "Approval restores previous answers for " +
+        restored.map((r) => r.title).join(", ") +
+        ".",
+    );
   if (resolved.length)
     facts.push("Approval resolves " + resolved.join(", ") + ".");
   if (open.length)

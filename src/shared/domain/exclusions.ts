@@ -78,6 +78,21 @@ export function finishReview(
     r.status = "approved";
     r.origin = "reviewer";
     delete r.exclusionReason;
+    if (
+      !p.deliverables.some(
+        (d) => d.relatedRequirementIds.includes(r.id) || d.title === title,
+      )
+    )
+      p.deliverables.push({
+        id: crypto.randomUUID(),
+        title,
+        description: "",
+        relatedRequirementIds: [r.id],
+        origin: "reviewer",
+        includedInScope: true,
+        editable: true,
+        checked: false,
+      });
   }
   q.status = "inactive";
   r.updatedAt = p.updatedAt;

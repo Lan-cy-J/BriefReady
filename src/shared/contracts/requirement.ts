@@ -64,6 +64,7 @@ export const requirement = z
     dependencies: condition.array(),
     applicability: z.boolean(),
     exclusionReason: id.optional(),
+    capabilityId: id.optional(),
     parentDecisionId: id.optional(),
     previousStatus: status.optional(),
     createdAt: id,

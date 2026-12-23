@@ -140,7 +140,7 @@ export function ProposalReview({
       <Items
         label="Affected requirements"
         items={proposal.affectedRequirementIds.map(
-          (id) => title(id) + " · " + displayId(id),
+          (id) => title(id) + " · " + displayId(project, id),
         )}
       />
       <Items

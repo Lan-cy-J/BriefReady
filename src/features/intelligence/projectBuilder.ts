@@ -1,6 +1,9 @@
 import { AnalysisError } from "./errors";
 import { locate, project, weights, type Project } from "@/shared/contracts";
 import { extraction, type Extraction } from "./extraction";
+import { syncObjective } from "@/shared/domain/scope";
+import { relativeEstimate } from "./timing";
+import { validateMeaning } from "./meaning";
 import { attachComparison } from "./comparison";
 
 function check(valid: unknown, reason: string): asserts valid {
@@ -9,6 +12,7 @@ function check(valid: unknown, reason: string): asserts valid {
 export function buildProject(originalRequest: string, raw: unknown): Project {
   const data = extraction.parse(raw);
   protectConstraints(originalRequest, data);
+  validateMeaning(data, originalRequest);
   const stamp = new Date().toISOString();
   const p: Project = {
     id: crypto.randomUUID(),
@@ -78,6 +82,9 @@ export function buildProject(originalRequest: string, raw: unknown): Project {
       status,
       priority,
       weight: weights[priority],
+      ...(row.capability
+        ? { capabilityId: "R-" + String(row.capability).padStart(2, "0") }
+        : {}),
       evidence,
       origin: missing ? "system_proposal" : "client_request",
       applicability: true,
@@ -92,7 +99,11 @@ export function buildProject(originalRequest: string, raw: unknown): Project {
         p.acceptanceCriteria = [p.acceptanceCriteria, quote]
           .filter(Boolean)
           .join("\n");
-      if (row.deliverable)
+      if (
+        row.deliverable ||
+        category === "capability" ||
+        data.requirements.some((x) => x.capability === i + 1)
+      )
         p.deliverables.push({
           id: "D-" + n,
           title,
@@ -130,6 +141,12 @@ export function buildProject(originalRequest: string, raw: unknown): Project {
   data.requirements.forEach(({ question }, i) => {
     if (!question?.risk) return;
     const { related, impact, action, ...fields } = question.risk;
+    if (
+      relativeEstimate.test(
+        [fields.title, fields.description, impact, action].join(" "),
+      )
+    )
+      return;
     const rows = [...new Set([i + 1, ...related])].map((index) => {
       const row = p.requirements[index - 1];
       check(Number.isInteger(index) && row, "Unknown risk reference");
@@ -153,6 +170,7 @@ export function buildProject(originalRequest: string, raw: unknown): Project {
     if (type && q && data.requirements[index].category !== "contradiction")
       attachComparison(p, q, type);
   });
+  syncObjective(p);
   return project.parse(p);
 }
 

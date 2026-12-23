@@ -70,6 +70,12 @@ it("shows actual additions, removals, restored answers and blocker replacements 
   expect(cell("Questions that become active", 1).textContent).toContain(
     "Previous answer retained",
   );
+  expect(cell("Why readiness changes", 1).textContent).not.toContain(
+    "Approval resolves Payment provider",
+  );
+  expect(cell("Why readiness changes", 1).textContent).toContain(
+    "restores previous answers",
+  );
   expect(cell("Critical blockers", 1).textContent).not.toContain(
     "New · Payment provider",
   );

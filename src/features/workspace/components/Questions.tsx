@@ -66,7 +66,7 @@ export function Questions({
           </option>
           {list.map((x) => (
             <option key={x.id} value={x.id}>
-              {displayId(x.id)} · {x.status} ·{" "}
+              {displayId(p, x.id)} · {x.status} ·{" "}
               {p.requirements.find((r) => r.id === x.requirementId)?.title}
             </option>
           ))}
@@ -76,7 +76,7 @@ export function Questions({
         <section key={q.id}>
           <hr />
           <div className="mono blue">
-            {displayId(q.requirementId)} / {q.priority} priority
+            {displayId(p, q.requirementId)} / {q.priority} priority
           </div>
           <h2 aria-live="polite">{q.question}</h2>
           <p className="muted">{q.rationale}</p>

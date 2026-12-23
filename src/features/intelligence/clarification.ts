@@ -1,3 +1,4 @@
+import { daysUntilDate, relativeEstimate } from "./timing";
 import { AnalysisError } from "./errors";
 import { z } from "zod";
 import {
@@ -23,6 +24,7 @@ const interpretation = z.strictObject({
     z.strictObject({
       earlier: z.number(),
       quote: text,
+      answerQuote: text,
       reason: text,
       question: text,
     }),
@@ -124,6 +126,7 @@ export function buildClarification(
       data.conflicts.push({
         earlier: i + 1,
         quote: prior,
+        answerQuote: answer,
         reason: "This changes an explicit client constraint.",
         question: payment
           ? "Keep payments excluded or allow online payment?"
@@ -131,11 +134,20 @@ export function buildClarification(
       });
   });
   const contradictions = data.conflicts.map((x) => {
-    const prior = earlier(x.earlier);
+    const row = c.relevantRequirements[x.earlier - 1];
+    const prior =
+      row?.status === "approved"
+        ? c.relevantDecisions.findLast((d) => d.requirementId === row.id)
+            ?.selectedValue
+        : row?.status === "excluded"
+          ? row.exclusionReason
+          : row?.evidence.find((e) => e.quote.includes(x.quote))?.quote;
     if (
+      !Number.isInteger(x.earlier) ||
       !prior ||
       !prior.includes(x.quote) ||
-      c.relevantRequirements[x.earlier - 1].status === "missing"
+      !answer.includes(x.answerQuote) ||
+      row.status === "missing"
     )
       throw new AnalysisError("evidence");
     return {
@@ -146,6 +158,33 @@ export function buildClarification(
       question: x.question,
     };
   });
+  const timing = /\b(date|deadline|launch|delivery|timeline|when|due)\b/i;
+  const days = timing.test(c.questionText + " " + c.requirement.title)
+    ? daysUntilDate(answer)
+    : undefined;
+  // A bare urgency phrase sets no calendar bound. Validate both spans above
+  // before discarding a model's invented conflict with that phrase alone.
+  const urgencyOnly =
+    !current &&
+    c.requirement.status === "unclear" &&
+    c.requirement.evidence.length === 1 &&
+    /^(?:(?:i|we) (?:need|want) (?:it|this) )?(?:pretty soon|soon|asap|quickly|urgent|as soon as possible)[.!]?$/i.test(
+      c.requirement.evidence[0].quote.trim(),
+    );
+  if (
+    days !== undefined &&
+    urgencyOnly &&
+    contradictions.length &&
+    contradictions.every((x) => x.requirementId === requirementId) &&
+    !/\b(maybe|possibly|if|or|unsure|probably|could|might|not|unless)\b/i.test(
+      answer,
+    )
+  ) {
+    contradictions.length = 0;
+    data.status = "resolved";
+    data.risks = [];
+    data.assumptions = [];
+  }
   let status = data.status;
   const tentative = tentativeStatus(
     answer,
@@ -185,6 +224,66 @@ export function buildClarification(
       });
       data.followUps.length = Math.min(3, data.followUps.length);
     }
+  }
+  const gateway = /gateway|payment provider|stripe|razorpay/i;
+  const supported = gateway.test(
+    [
+      answer,
+      ...c.relevantDecisions.map((d) => d.selectedValue),
+      ...c.relevantRequirements
+        .filter((r) => r.status === "confirmed")
+        .map((r) => r.title),
+    ].join(" "),
+  );
+  data.followUps = data.followUps.filter((f) => {
+    const label = f.title + " " + f.question;
+    return (
+      !(days !== undefined && timing.test(label)) &&
+      (supported || !gateway.test(label + " " + f.why)) &&
+      !/\b(?:optional|nice to have|if desired)\b/i.test(label + " " + f.why) &&
+      !c.relevantRequirements.some((r) => normal(r.title) === normal(f.title))
+    );
+  });
+  if (!supported)
+    data.deliverables = data.deliverables.filter((t) => !gateway.test(t));
+  data.risks = data.risks.filter(
+    (r) => !relativeEstimate.test([r.title, r.impact, r.action].join(" ")),
+  );
+  if (relativeEstimate.test(data.interpretation)) data.interpretation = answer;
+  if (days !== undefined && days < 0 && resolved)
+    data.assumptions = [
+      "The supplied date has passed. Check the intended year before approval.",
+      ...data.assumptions,
+    ].slice(0, 3);
+  if (days !== undefined && resolved) {
+    data.interpretation = answer;
+    data.assumptions = data.assumptions.filter(
+      (t) =>
+        !relativeEstimate.test(t) &&
+        !/\b(horizon|acceptable|far|soon|quick|urgency)\b/i.test(t),
+    );
+    if (
+      /\b(soon|asap|quickly|urgent)\b/i.test(
+        c.requirement.evidence.map((e) => e.quote).join(" "),
+      )
+    ) {
+      data.risks = data.risks.filter(
+        (r) =>
+          !/deadline|schedule|timing|launch|timeline|expectation|horizon|future/i.test(
+            r.title + " " + r.impact,
+          ),
+      );
+      data.risks.push({
+        title: "Delivery expectations",
+        severity: "medium",
+        impact: "The original request expressed urgency.",
+        action:
+          "Check that the proposed date meets the client’s expectations before approval.",
+      });
+    }
+    data.deliverables = data.deliverables.filter(
+      (t) => !/(communicate|schedule|timeline|milestone|deadline)/i.test(t),
+    );
   }
   const seen = new Set(c.relevantQuestions.map((q) => normal(q.question)));
   const old = c.relevantRequirements.filter(

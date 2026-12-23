@@ -60,16 +60,35 @@
 @media print {
   .output {
     page: briefSheet;
+    font: 10.5pt/1.4 var(--sans);
+    color: #20231f;
     overflow-wrap: anywhere;
   }
   .output p {
-    margin-bottom: 1em;
+    margin: 0 0 5pt;
     break-inside: avoid;
     orphans: 3;
     widows: 3;
   }
-  .output p::first-line {
-    font-weight: 700;
+  .output h1,
+  .output h2 {
+    font: 700 13pt/1.25 var(--sans);
+    margin: 12pt 0 6pt;
+    padding-bottom: 3pt;
+    border-bottom: 1px solid #bdc6d4;
+    break-after: avoid;
+  }
+  .output h1 {
+    font-size: 21pt;
+    margin-top: 0;
+  }
+  .output section:first-child,
+  .output section:nth-child(2),
+  .output section:nth-child(3) {
+    break-inside: avoid;
+  }
+  .output p:first-of-type {
+    break-before: avoid;
   }
 }
 @media (max-width: 420px) {

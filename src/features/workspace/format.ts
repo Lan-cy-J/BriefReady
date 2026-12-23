@@ -5,110 +5,186 @@ import {
   pendingQuestions,
   readinessScore,
 } from "@/shared/store/selectors";
-// Keep generated follow-up references readable in the brief and panel picker.
-export function displayId(id: string) {
-  if (/^[a-f0-9]{8}-[a-f0-9-]{27}$/i.test(id)) return id.slice(0, 8);
-  return id.replace(/^([RQ]-[a-f0-9]{6})[a-f0-9-]{30}(-\d+)$/i, "$1…$2");
+import {
+  currentScope,
+  objectiveNeedsReview,
+  reviewRequired,
+} from "@/shared/domain/scope";
+
+export function displayId(p: Project, id: string) {
+  const index = p.requirements.findIndex((r) => r.id === id);
+  const question = p.questions.findIndex((q) => q.id === id);
+  return (
+    (index >= 0 ? "R-" : "Q-") +
+    String(1 + (index >= 0 ? index : question)).padStart(2, "0")
+  );
 }
 export function clientMessage(p: Project) {
   const qs = pendingQuestions(p);
-  return qs.length
-    ? [
-        "Hi,",
-        "Before we finalise the scope for " +
-          p.title +
-          ", could you help with the following?",
-        "",
-        ...qs.map((q, i) => i + 1 + ". " + q.question),
-        "",
-        "Thank you!",
-      ].join("\n")
-    : "There are no open questions for " + p.title + ".";
+  const review = reviewRequired(p)
+    ? "We’re still reviewing the current scope."
+    : "";
+  return [
+    "Hi,",
+    "I’m following up on " + p.title + ".",
+    review,
+    qs.length
+      ? "Could you clarify the following?"
+      : review
+        ? "I’ll follow up once the review is complete."
+        : "There are no open questions at present.",
+    ...qs.map((q, i) => i + 1 + ". " + q.question),
+    "Thank you!",
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
-export function brief(p: Project) {
+export function sections(p: Project) {
   const score = readinessScore(p),
-    deliverables = includedDeliverables(p),
+    items = includedDeliverables(p),
     risks = activeRisks(p),
     questions = pendingQuestions(p);
-  const lines = [
-    p.title,
-    p.analysisMode === "mock"
-      ? "Demo brief · review before use"
-      : "Project brief",
-    score.score + "% ready · " + score.explanation,
-    "",
-    "Objective",
-    p.objective || "Pending",
+  const review = objectiveNeedsReview(p);
+  const result = [
+    {
+      heading: p.title,
+      rows: [
+        (p.analysisMode === "mock" ? "Demo brief" : "Project brief") +
+          " · " +
+          score.score +
+          "% clarity" +
+          (reviewRequired(p) ? " · Review required" : ""),
+        score.explanation,
+      ],
+    },
+    {
+      heading: "Current project objective",
+      rows: [
+        review ? currentScope(p) : p.objective || "Pending",
+        ...(review
+          ? [
+              "Review required · The saved objective may conflict with current scope. Reconcile it before sign-off.",
+            ]
+          : []),
+      ],
+    },
+    {
+      heading: "Original client request · historical source",
+      rows: [p.originalRequest],
+    },
   ];
-  for (const [key, label] of Object.entries({
+  for (const [status, heading] of Object.entries({
     confirmed: "Confirmed requirements",
     approved: "Approved decisions",
-    unclear: "Unclear · pending",
-    missing: "Missing decisions · pending",
+    unclear: "Unclear requirements",
+    missing: "Missing decisions",
     excluded: "Excluded scope",
   })) {
-    const rows = p.requirements.filter(
-      (r) => r.applicability && r.status === key,
-    );
-    if (!rows.length) continue;
-    lines.push(
-      "",
-      label,
-      ...rows.map((r) =>
-        [
-          displayId(r.id),
-          r.title,
-          r.origin === "reviewer"
-            ? "Reviewer edit"
-            : r.origin === "system_proposal"
-              ? "Proposed"
-              : "",
-          r.description,
-          r.exclusionReason,
-        ]
-          .filter(Boolean)
-          .join(" · "),
-      ),
-    );
+    const rows = p.requirements
+      .filter((r) => r.applicability && r.status === status)
+      .map((r) => {
+        const decision =
+          status === "approved"
+            ? p.decisions.findLast(
+                (d) => d.requirementId === r.id && d.questionId,
+              )
+            : undefined;
+        const source =
+          decision?.source === "simulation"
+            ? "Workflow approval"
+            : decision?.source === "reviewer"
+              ? "Reviewer-approved scope change"
+              : decision
+                ? "Reviewer answer"
+                : "";
+        const details =
+          decision?.selectedValue ??
+          (status === "excluded"
+            ? r.exclusionReason
+            : status === "confirmed"
+              ? ""
+              : r.description);
+        return [
+          [
+            displayId(p, r.id),
+            r.title,
+            source,
+            r.origin === "reviewer" && !decision ? "Reviewer edit" : "",
+            details !== r.title ? details : "",
+          ]
+            .filter(Boolean)
+            .join(" · "),
+          ...r.evidence.map(
+            (e) =>
+              (decision ? "Original wording" : "Source") +
+              "  “" +
+              e.quote +
+              "”",
+          ),
+        ].join("\n");
+      });
+    if (rows.length) result.push({ heading, rows });
   }
-  return [
-    ...lines,
-    "",
-    deliverables.length ? "Deliverables" : "Deliverables pending",
-    ...deliverables.map((d) => (d.checked ? "[x] " : "[ ] ") + d.title),
-    "",
-    risks.length ? "Scope risks" : "No open risks recorded",
-    ...risks.map(
-      (k) =>
-        k.title +
-        " (" +
-        k.severity +
-        ") — " +
-        [...new Set([k.description, k.potentialImpact])].join(" ") +
-        " " +
-        k.recommendedAction,
-    ),
-    "",
-    "Acceptance criteria",
-    [
-      p.requirements.find(
+  const acceptance = [
+    ...p.requirements
+      .filter(
         (r) =>
           r.applicability &&
           r.category === "acceptance" &&
           r.status === "approved",
-      )?.description,
-      p.acceptanceCriteria,
-    ]
-      .filter(Boolean)
-      .join("\n") || "Pending",
-    "",
-    questions.length ? "Client questions" : "No open client questions",
-    ...questions.map(
-      (q) =>
-        displayId(q.id) +
-        " · " +
-        q.question +
-        (q.status === "skipped" ? " (skipped)" : ""),
-    ),
-  ].join("\n");
+      )
+      .map((r) => r.description),
+    p.acceptanceCriteria,
+  ].filter(Boolean);
+  result.push(
+    {
+      heading: "Deliverables",
+      rows: items.length
+        ? items.map((d) => (d.checked ? "[x] " : "[ ] ") + d.title)
+        : ["Pending"],
+    },
+    {
+      heading: "Scope risks",
+      rows: risks.length
+        ? risks.map(
+            (k) =>
+              k.title +
+              " (" +
+              k.severity +
+              ") — " +
+              [
+                ...new Set([
+                  k.description,
+                  k.potentialImpact,
+                  k.recommendedAction,
+                ]),
+              ].join(" "),
+          )
+        : ["No open risks recorded"],
+    },
+    {
+      heading: "Acceptance criteria",
+      rows: acceptance.length ? acceptance : ["Pending"],
+    },
+    {
+      heading: "Client questions",
+      rows: questions.length
+        ? questions.map(
+            (q) =>
+              displayId(p, q.id) +
+              " · " +
+              displayId(p, q.requirementId) +
+              " · " +
+              q.question +
+              (q.status === "skipped" ? " (skipped)" : ""),
+          )
+        : ["No open client questions"],
+    },
+  );
+  return result;
+}
+export function brief(p: Project) {
+  return sections(p)
+    .map((s) => [s.heading, ...s.rows].join("\n"))
+    .join("\n\n");
 }

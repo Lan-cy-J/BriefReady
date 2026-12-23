@@ -158,7 +158,7 @@ export const live: IntelligenceClient = {
       originalRequest,
       responseFormat,
       (raw) => buildProject(originalRequest, raw),
-      "Regenerate with verbatim quotes, occurrence 1 for the first match, null and zero for missing. Only open rows have questions. Use related [] unless necessary.",
+      "Regenerate with verbatim quotes, occurrence 1 for the first match, null and zero for missing. Only open rows have questions. Use unique titles, 0 for independent capability references and separate confirmed outputs from absent workflow decisions. Keep vague preferences open and quote the relevant words. Use related [] unless necessary.",
     );
   },
   async clarifyRequirement(input) {
