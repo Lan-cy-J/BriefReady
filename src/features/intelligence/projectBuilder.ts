@@ -1,3 +1,4 @@
+import { withoutReferences } from "./references";
 import { resolveEvidence } from "./evidence";
 import { project, weights, type Project } from "@/shared/contracts";
 import { extraction, type Extraction } from "./extraction";
@@ -107,6 +108,7 @@ export function buildProject(
         });
     }
     if (question) {
+      question.text = withoutReferences(question.text);
       const key = question.text.trim().toLowerCase();
       check(!seen.has(key), "Duplicate question");
       seen.add(key);
@@ -114,7 +116,7 @@ export function buildProject(
         id: qid,
         requirementId: id,
         question: question.text,
-        rationale: question.why,
+        rationale: withoutReferences(question.why),
         priority,
         suggestedAnswers: [...new Set(question.options)].map((label, j) => ({
           id: qid + "-" + j,

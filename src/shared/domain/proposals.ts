@@ -33,6 +33,26 @@ export function checkProposal(p: Project, input: ClarificationResult) {
     !target ||
     info.projectId !== p.id ||
     info.baseRevision !== p.revision ||
+    info.affectedRequirementIds.some(
+      (id) =>
+        ![...p.requirements, ...result.proposals].some((r) => r.id === id),
+    ) ||
+    result.deactivate.some(
+      (id) =>
+        !p.questions.some(
+          (q) =>
+            q.id === id &&
+            p.requirements.some(
+              (r) =>
+                r.id === q.requirementId &&
+                r.parentDecisionId &&
+                r.parentDecisionId ===
+                  p.decisions.findLast(
+                    (d) => d.questionId === result.questionId,
+                  )?.id,
+            ),
+        ),
+    ) ||
     result.proposals.length > 3 ||
     result.newQuestions.length !== result.proposals.length ||
     result.proposals.some(

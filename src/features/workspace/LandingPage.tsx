@@ -1,4 +1,5 @@
 "use client";
+import { needsDetails, requestHint } from "@/shared/domain/request";
 import { useRetryCountdown } from "./useRetryCountdown";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -98,9 +99,11 @@ export function LandingPage({ mode = "mock" }: { mode?: AnalysisMode } = {}) {
             e.preventDefault();
             if (loading || seconds > 0 || !s.hydrated || value.length > limit)
               return;
-            if (!value.trim()) {
+            if (needsDetails(value)) {
               s.setAnalysisError(
-                "Paste a request or choose an example to start.",
+                value.trim()
+                  ? requestHint
+                  : "Paste a request or choose an example to start.",
               );
               document.getElementById("source")?.focus();
               return;
@@ -192,7 +195,7 @@ export function LandingPage({ mode = "mock" }: { mode?: AnalysisMode } = {}) {
                 <span role="timer">Retry in {seconds}s</span>
               ) : (
                 <>
-                  {currentError && value.trim()
+                  {currentError && !needsDetails(value)
                     ? "Retry analysis"
                     : "Analyse request"}
                   <ArrowRight />

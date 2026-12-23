@@ -165,11 +165,14 @@ export const useProjectStore = create<Store>((set, get) => {
     simulation()?.alternatives.find((a) => a.id === get().ui.alternativeId);
   const closeSimulator = () =>
     ui({ activeSimulationId: undefined, alternativeId: undefined });
-  function changeRequirement(id: string, fn: (r: Requirement) => void | false) {
+  function changeRequirement(
+    id: string,
+    fn: (r: Requirement, p: Project) => void | false,
+  ) {
     edit((p) => {
       const r = p.requirements.find((r) => r.id === id);
       if (!r) return false;
-      if (fn(r) === false) return false;
+      if (fn(r, p) === false) return false;
       r.updatedAt = p.updatedAt;
       reconcile(p);
     });
@@ -282,7 +285,18 @@ export const useProjectStore = create<Store>((set, get) => {
     },
     updateRequirement: (id, title) => {
       if (title.trim())
-        changeRequirement(id, (r) => {
+        changeRequirement(id, (r, p) => {
+          for (const d of p.deliverables) {
+            if (
+              d.origin === "client_request" &&
+              d.relatedRequirementIds.length === 1 &&
+              d.relatedRequirementIds[0] === id &&
+              !d.alternativeId &&
+              !d.parentDecisionId &&
+              d.title === r.title
+            )
+              d.title = title;
+          }
           r.title = title;
           r.origin = "reviewer";
         });
