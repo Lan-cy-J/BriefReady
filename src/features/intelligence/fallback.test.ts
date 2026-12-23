@@ -60,6 +60,35 @@ function unavailable() {
 const requests = () =>
   http.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
 const used = () => requests().map((r) => r.model);
+it("uses one eligible Qwen correction, then keeps only verified independent output", async () => {
+  const bad = {
+    ...data,
+    requirements: [row, { ...row, title: "Other", quote: "sentinel" }],
+  };
+  http.mockImplementation(async () => success(bad));
+  const result = await submitAnalysis(input);
+  expect(used()).toEqual([primary, third]);
+  expect(result.ok && result.data.requirements.map((r) => r.status)).toEqual([
+    "confirmed",
+    "missing",
+  ]);
+  expect(log.mock.calls[0][1].reason).toBe("quote_not_found");
+  expect(log.mock.calls[1][1].corrective).toBe(true);
+  expect(JSON.stringify(log.mock.calls)).not.toMatch(
+    /sentinel|gallery|private/i,
+  );
+});
+it("prefers a complete correction over the first partial candidate", async () => {
+  http
+    .mockResolvedValueOnce(
+      success({ ...data, requirements: [row, { ...row, title: "Payment" }] }),
+    )
+    .mockResolvedValueOnce(success());
+  const result = await submitAnalysis(input);
+  expect(used()).toEqual([primary, third]);
+  expect(log.mock.calls[0][1].reason).toBe("unsupported_interpretation");
+  expect(result.ok && result.data.requirements).toHaveLength(1);
+});
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(Date.now() + 60000 * ++sequence);

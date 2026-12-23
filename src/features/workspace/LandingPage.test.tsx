@@ -10,8 +10,35 @@ import {
 import { useProjectStore } from "@/shared/store";
 import { limit } from "@/shared/contracts";
 import { LandingPage } from "./LandingPage";
+import { samples } from "@/shared/constants/samples";
 
 const push = vi.fn();
+it.each(Object.values(samples))(
+  "offers an explicit prepared example only after unchanged live sample failure",
+  async (source) => {
+    const analyseRequest = vi.fn(async () => {
+      useProjectStore.getState().setAnalysisError("Failed");
+      return undefined;
+    });
+    useProjectStore.setState({ hydrated: true, analyseRequest });
+    render(<LandingPage mode="live" />);
+    const field = screen.getByLabelText("Client request");
+    for (const value of [source + " ", source]) {
+      fireEvent.change(field, { target: { value } });
+      expect(screen.queryByText("Open prepared example")).toBeNull();
+      fireEvent.click(screen.getByText("Analyse request"));
+      expect(await screen.findByText("Retry analysis")).toBeTruthy();
+      if (value !== source)
+        expect(screen.queryByText("Open prepared example")).toBeNull();
+    }
+    fireEvent.click(screen.getByText("Open prepared example"));
+    expect(useProjectStore.getState().projects[0]).toMatchObject({
+      analysisMode: "mock",
+      originalRequest: source,
+    });
+    expect(analyseRequest).toHaveBeenCalledTimes(2);
+  },
+);
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
 afterEach(() => {

@@ -1,5 +1,5 @@
-import { AnalysisError } from "./errors";
-import { locate, project, weights, type Project } from "@/shared/contracts";
+import { resolveEvidence } from "./evidence";
+import { project, weights, type Project } from "@/shared/contracts";
 import { extraction, type Extraction } from "./extraction";
 import { syncObjective } from "@/shared/domain/scope";
 import { relativeEstimate } from "./timing";
@@ -9,10 +9,14 @@ import { attachComparison } from "./comparison";
 function check(valid: unknown, reason: string): asserts valid {
   if (!valid) throw new Error(reason);
 }
-export function buildProject(originalRequest: string, raw: unknown): Project {
+export function buildProject(
+  originalRequest: string,
+  raw: unknown,
+  options: { partial?: boolean; onRecovery?: () => void } = {},
+): Project {
   const data = extraction.parse(raw);
   protectConstraints(originalRequest, data);
-  validateMeaning(data, originalRequest);
+  validateMeaning(data, originalRequest, options.partial, options.onRecovery);
   const stamp = new Date().toISOString();
   const p: Project = {
     id: crypto.randomUUID(),
@@ -42,7 +46,6 @@ export function buildProject(originalRequest: string, raw: unknown): Project {
       status: classification,
       priority,
       quote,
-      occurrence,
       question,
     } = row;
     const n = String(i + 1).padStart(2, "0"),
@@ -55,21 +58,8 @@ export function buildProject(originalRequest: string, raw: unknown): Project {
           ? "missing"
           : "unclear"
         : classification;
-    let evidence;
-    try {
-      check(
-        missing
-          ? occurrence === 0
-          : quote !== null &&
-              Number.isSafeInteger(occurrence) &&
-              occurrence > 0,
-        "Invalid evidence",
-      );
-      evidence =
-        quote === null ? [] : [locate(originalRequest, quote, occurrence - 1)];
-    } catch {
-      throw new AnalysisError("evidence");
-    }
+    const span = resolveEvidence(originalRequest, row);
+    const evidence = span ? [span] : [];
     check(
       Boolean(question) === (missing || status === "unclear"),
       "Invalid question relationship",

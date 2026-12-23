@@ -1,6 +1,6 @@
 import { locate } from "@/shared/contracts";
 import type { Extraction } from "./extraction";
-import { AnalysisError } from "./errors";
+import { EvidenceError, resolveEvidence } from "./evidence";
 import { normal } from "@/shared/domain/followUp";
 
 const preference =
@@ -24,24 +24,35 @@ const concepts = [
 
 // Reject unsupported commitments for the existing bounded correction pass.
 // A precise output can coexist with a vague modifier in the same source span.
-export function validateMeaning(data: Extraction, source: string) {
+export function validateMeaning(
+  data: Extraction,
+  source: string,
+  partial = false,
+  onRecovery?: () => void,
+) {
+  const rejected = new Set<number>();
   for (const [index, row] of data.requirements.entries()) {
     if (row.capability === index + 1 || row.status !== "open")
       row.capability = 0;
-    if (row.quote) {
-      if (
-        !Number.isSafeInteger(row.occurrence) ||
-        row.occurrence < 1 ||
-        row.occurrence > source.length
-      )
-        throw new AnalysisError("evidence");
-      try {
-        locate(source, row.quote, row.occurrence - 1);
-      } catch {
-        throw new AnalysisError("evidence");
+    try {
+      const span = resolveEvidence(source, row);
+      if (span && span.quote !== row.quote) {
+        row.quote = span.quote;
+        onRecovery?.();
       }
+      checkMeaning(row, source);
+    } catch (error) {
+      if (
+        !(error instanceof EvidenceError) ||
+        !partial ||
+        // An open output marked for delivery has conflicting scope as well as bad evidence.
+        (row.status === "open" && row.deliverable)
+      )
+        throw error;
+      rejected.add(index + 1);
     }
   }
+  if (rejected.size) isolate(data, rejected);
   separatePreferences(data, source);
   // Recover an omitted, explicitly requested UI quality only in an unqualified clause.
   const quality =
@@ -142,18 +153,7 @@ export function validateMeaning(data: Extraction, source: string) {
     }
     if (!quote || status === "excluded" || row.category === "contradiction")
       continue;
-    const term = title.match(preference)?.[0];
-    if (term && !quote.toLowerCase().includes(term.toLowerCase()))
-      throw new AnalysisError("evidence");
-    if (status === "confirmed") {
-      if (term && !definition.test(quote)) throw new AnalysisError("evidence");
-      if (
-        concepts.some(
-          ([claim, support]) => claim.test(title) && !support.test(quote),
-        )
-      )
-        throw new AnalysisError("evidence");
-    }
+    checkMeaning(row, source);
     if (
       question?.simulation &&
       capability &&
@@ -170,6 +170,91 @@ export function validateMeaning(data: Extraction, source: string) {
       }
     }
   }
+}
+
+function checkMeaning(row: Extraction["requirements"][number], source: string) {
+  const { quote, title, status } = row;
+  if (
+    !quote ||
+    status === "excluded" ||
+    (status === "open" && row.category === "contradiction")
+  )
+    return;
+  if (status === "confirmed") {
+    const start = locate(source, quote, row.occurrence - 1).startIndex;
+    const prefix = source.slice(0, start);
+    if (
+      /\b(?:no|not|never|without|avoid|don['’]t|doesn['’]t|can['’]t|won['’]t)\s+(?:(?:include|need|want|allow|support|any|a|an|the|online)\s+)*["“‘']?$/i.test(
+        prefix,
+      ) ||
+      /\b(?:no|not|never|without|avoid|\w+n['’]t)\b/i.test(quote)
+    )
+      throw new EvidenceError("unsupported_interpretation");
+  }
+  const term = title.match(preference)?.[0];
+  if (
+    term &&
+    !quote.toLowerCase().replace(/\s+/gu, " ").includes(term.toLowerCase())
+  )
+    throw new EvidenceError("unsupported_interpretation");
+  if (status === "confirmed") {
+    if (term && !definition.test(quote))
+      throw new EvidenceError("unsupported_interpretation");
+    if (
+      concepts.some(
+        ([claim, support]) => claim.test(title) && !support.test(quote),
+      )
+    )
+      throw new EvidenceError("unsupported_interpretation");
+  }
+}
+
+// Preserve one-based slots so surviving references cannot shift to a different row.
+function isolate(data: Extraction, rejected: Set<number>) {
+  const rows = data.requirements;
+  // A valid capability edge always points directly to a confirmed row.
+  // Reject malformed chains before replacing any slots.
+  rows.forEach((row, i) => {
+    if (!row.capability) return;
+    if (rows[row.capability - 1]?.status !== "confirmed")
+      throw new EvidenceError("incorrect_source_reference");
+    if (rejected.has(row.capability)) rejected.add(i + 1);
+  });
+  if (
+    !rows.some(
+      (row, i) =>
+        !rejected.has(i + 1) && row.status === "confirmed" && row.quote,
+    )
+  )
+    throw new EvidenceError("incorrect_source_reference");
+  data.title = "Partial draft";
+  data.objective = "Review the verified scope against the original request.";
+  rows.forEach((row, i) => {
+    if (rejected.has(i + 1)) {
+      rows[i] = {
+        title: "Source review " + (i + 1),
+        description:
+          "An interpretation could not be verified. Check the original request for omitted scope.",
+        category: "source_review",
+        status: "open",
+        priority: "critical",
+        quote: null,
+        occurrence: 0,
+        deliverable: false,
+        question: {
+          text:
+            "What should be included or ruled out for unverified item " +
+            (i + 1) +
+            "?",
+          why: "Compare the draft with the original request before agreeing scope.",
+          options: [],
+          simulation: null,
+          risk: null,
+        },
+      };
+    } else if (row.question?.risk?.related.some((id) => rejected.has(id)))
+      row.question.risk = null;
+  });
 }
 
 function separatePreferences(data: Extraction, source: string) {

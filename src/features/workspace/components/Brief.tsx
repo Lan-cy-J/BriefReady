@@ -33,6 +33,16 @@ export function Brief({ project: p }: { project: Project }) {
         </span>
       </div>
       <h1>{p.title}</h1>
+      {p.analysisMode === "mock" && p.requirements.length > 0 && (
+        <p className="notice">Prepared example · Demo content</p>
+      )}
+      {p.requirements.some((r) => r.category === "source_review") && (
+        <p className="notice" role="alert">
+          Partial draft · Some interpretations could not be verified. Compare
+          the draft with the original request and review missing items before
+          agreeing scope.
+        </p>
+      )}
       {!p.requirements.length && (
         <p className="notice">
           {p.analysisMode === "mock"
