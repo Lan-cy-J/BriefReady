@@ -4,6 +4,7 @@ import { simulationType } from "./simulator";
 export const option = z.object({
   id,
   label: id,
+  alternativeId: id.optional(),
   description: z.string(),
   resolutionStatus: z
     .enum(["resolved", "unresolved", "partially_resolved"])

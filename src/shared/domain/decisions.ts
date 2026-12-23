@@ -1,3 +1,4 @@
+import { answerOptions } from "./workflowOptions";
 import type {
   Project,
   Alternative,
@@ -29,9 +30,40 @@ export function recordNote(
   });
   if (!q.answer) q.status = "pending";
 }
-export function answer(p: Project, id: string, value: string, a?: Alternative) {
+export function answer(
+  p: Project,
+  id: string,
+  value: string,
+  a?: Alternative,
+  optionId?: string,
+) {
   const q = p.questions.find((q) => q.id === id);
   const r = p.requirements.find((r) => r.id === q?.requirementId);
+  const source = a ? "simulation" : "clarification";
+  if (q && !a) {
+    const options = answerOptions(p, q);
+    const choice = options.find((o) =>
+      optionId !== undefined ? o.id === optionId : o.label === value,
+    );
+    if (optionId !== undefined && choice?.label !== value) return false;
+    const sim = p.simulations.find((s) => s.questionId === id);
+    if (choice?.alternativeId) {
+      a = sim?.alternatives.find((x) => x.id === choice.alternativeId);
+      if (!a) return false;
+    } else if (
+      !choice &&
+      sim?.simulationType === "payment" &&
+      /^integrated payment gateway$/i.test(value.trim())
+    ) {
+      // Legacy live option. Never infer a cart from a gateway alone.
+      a = sim.alternatives.find(
+        (x) =>
+          x.id === id + "-checkout" &&
+          !x.screens.some((step) => step.componentType === "shopping_cart"),
+      );
+    }
+    if (a) value = a.proposedDecision;
+  }
   const previous = p.decisions.findLast((d) => d.questionId === id);
   if (
     !q ||
@@ -51,7 +83,6 @@ export function answer(p: Project, id: string, value: string, a?: Alternative) {
     recordNote(p, q, r, value, status);
     return "note";
   }
-  const source = a ? "simulation" : "clarification";
   p.decisions.push({
     id: crypto.randomUUID(),
     requirementId: r.id,

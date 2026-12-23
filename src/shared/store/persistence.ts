@@ -34,11 +34,7 @@ export function mergeChanges(
     if (changed === p) continue;
     const saved = latest.get(p.id);
     if (!saved && !changed) continue;
-    if (
-      !saved ||
-      saved.revision !== p.revision ||
-      !sameRecord(saved,p)
-    )
+    if (!saved || saved.revision !== p.revision || !sameRecord(saved, p))
       return;
     if (changed) latest.set(p.id, changed);
     else latest.delete(p.id);
@@ -49,6 +45,8 @@ export function mergeChanges(
 }
 
 // Zod orders optional fields differently after legacy defaults are populated.
-export function sameRecord(a: Project,b?: Project){
- return !!b && JSON.stringify(project.parse(a))===JSON.stringify(project.parse(b));
+export function sameRecord(a: Project, b?: Project) {
+  return (
+    !!b && JSON.stringify(project.parse(a)) === JSON.stringify(project.parse(b))
+  );
 }

@@ -28,7 +28,13 @@ import { answer } from "@/shared/domain/decisions";
 import { currentScope, syncObjective } from "@/shared/domain/scope";
 import { reconcile } from "@/shared/domain/dependencies";
 import { activeProject } from "./selectors";
-import { restore, key, serialize, sameRecord, mergeChanges } from "./persistence";
+import {
+  restore,
+  key,
+  serialize,
+  sameRecord,
+  mergeChanges,
+} from "./persistence";
 type Edit = (id: string, value: string) => void;
 type Select = (id: string) => void;
 interface Store {
@@ -59,7 +65,7 @@ interface Store {
   cancelReconsideration: Select;
   approveReconsideration: Edit;
   selectQuestion: Select;
-  answerQuestion: Edit;
+  answerQuestion: (id: string, value: string, optionId?: string) => void;
   skipQuestion: Select;
   reopenQuestion: Select;
   requestClarification: (questionId: string, answer: string) => Promise<void>;
@@ -305,9 +311,9 @@ export const useProjectStore = create<Store>((set, get) => {
     cancelReconsideration: (qid) => edit((p) => finishReview(p, qid)),
     approveReconsideration: (qid, title) =>
       edit((p) => finishReview(p, qid, title)),
-    answerQuestion: (id, value) =>
+    answerQuestion: (id, value, optionId) =>
       edit((p) => {
-        if (answer(p, id, value) === false) return false;
+        if (answer(p, id, value, undefined, optionId) === false) return false;
       }),
     async requestClarification(questionId, value) {
       const p = active(),
@@ -536,7 +542,7 @@ function refresh() {
     if (
       current &&
       window.location.pathname.startsWith("/project/") &&
-      !sameRecord(current,remote)
+      !sameRecord(current, remote)
     ) {
       useProjectStore.setState({ conflict: true, storageError: true });
       return;

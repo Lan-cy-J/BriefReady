@@ -94,7 +94,7 @@ export function sections(p: Project) {
               )
             : undefined;
         const source =
-          decision?.source === "simulation"
+          decision?.alternativeId || decision?.source === "simulation"
             ? "Workflow approval"
             : decision?.source === "reviewer"
               ? "Reviewer-approved scope change"
