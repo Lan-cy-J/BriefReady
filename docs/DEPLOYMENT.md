@@ -12,10 +12,21 @@ Finish the disclosure and review controls in [the handoff](PHASE_2_HANDOFF.md). 
 AI_MODE=live
 GROQ_API_KEY=<private key>
 GROQ_MODEL=openai/gpt-oss-120b
+GROQ_FALLBACK_MODELS=openai/gpt-oss-20b,qwen/qwen3.8-27b
 GROQ_TIMEOUT_MS=25000
 ```
 
 4. Use `AI_MODE=mock` and omit the key for previews and development. Keep local overrides in ignored `.env.local`. Redeploy after environment changes. Verify the production URL in a signed-out browser without a Vercel login.
+
+## Groq model selection and diagnostics
+
+Analysis and adaptive clarification share the same server key and policy. With the default primary, omitting `GROQ_FALLBACK_MODELS` uses the order above. An empty value disables switching. For a different primary, explicitly list the desired fallbacks. Only the three [strict JSON Schema models](https://console.groq.com/docs/structured-outputs) shown above are eligible as fallbacks. Whitespace, duplicates, empty entries and unknown fallback names are ignored. Keep the primary compatible with strict output. GPT-OSS receives low reasoning effort and Qwen uses its default. Both paths retain local schema and evidence validation.
+
+One operation has at most three SDK calls, including any retry or repair. Each allows up to 4,096 completion tokens. SDK retries are off. The entire operation shares one timeout (default 25 seconds, bounded to 1–60 seconds). A model-specific 429 cools down that model and permits the next one. Ambiguous or shared 429s stop the operation and block the warm instance for Retry-After, or 15 seconds without guidance. Model scope detection depends on provider error metadata or an explicit rate-limit message naming the current model. Do not plan capacity by adding model quotas together.
+
+A temporary 503 can advance the chain. Unscoped retry guidance takes precedence over switching. Connectivity errors, HTTP 408 and other transient server failures allow one short same-model retry if time permits. Invalid output can use one same-model repair within that budget. Invalid input, credentials, permissions and rejected configuration never trigger switching. Live failures never select fixtures.
+
+Inspect server-side `groq.attempt` events for operation, model, input/output/total tokens, elapsed milliseconds, fallback flag and safe error category. Missing usage is null. Unrecognised primary names appear as `custom`. Aggregate by model and category. Check for evidence or validation errors even when HTTP calls succeed. Exact quotes do not guarantee correct interpretation. Verify open decisions and exclusions on synthetic examples before release. Disable switching with an empty fallback list if quality degrades.
 
 ## Smoke checks and recovery
 
@@ -25,6 +36,6 @@ GROQ_TIMEOUT_MS=25000
 
 ## Anonymous traffic
 
-Treat [Server Actions as public endpoints](https://nextjs.org/docs/app/guides/data-security). The browser blocks duplicate analysis and observes retry deadlines. A warm provider instance rejects identical in-flight inputs, caps four concurrent operations and 30 starts per rolling minute, and observes [Groq retry guidance](https://console.groq.com/docs/rate-limits). One operation can attempt two calls. Restarts and other instances have independent counters. These controls cannot enforce a per-user or deployment-wide budget.
+Treat [Server Actions as public endpoints](https://nextjs.org/docs/app/guides/data-security). The browser blocks duplicate analysis and observes retry deadlines. A warm provider instance rejects identical in-flight inputs, caps four concurrent operations and 30 starts per rolling minute, and observes [Groq retry guidance](https://console.groq.com/docs/rate-limits). Restarts and other instances have independent counters and cooldowns. These controls cannot enforce a per-user or deployment-wide budget.
 
 Before public traffic, configure available ingress controls for bursts of POST requests on both routes, including project paths, and check the provider quota. Verify that ordinary judge navigation still works. If plan controls cannot enforce a shared budget, monitor aggregate 429s and load, restrict traffic if needed and expect quota exhaustion. Never log bodies, prompts, keys or raw provider errors. No remote project database or distributed limiter is installed.

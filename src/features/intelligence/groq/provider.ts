@@ -1,5 +1,6 @@
 import "server-only";
-import { guarded } from "./guard";
+import { classify, models, modelLabel, remainingCooldown } from "./models";
+import { guarded, checkSharedLimit } from "./guard";
 import Groq from "groq-sdk";
 import type { IntelligenceClient } from "@/shared/contracts";
 import { responseFormat } from "../extraction";
@@ -13,20 +14,6 @@ import {
 } from "../clarification";
 import { AnalysisError } from "../errors";
 
-function retryDelay(error: InstanceType<typeof Groq.APIError>) {
-  const h = error.headers;
-  const guidance = h?.get("retry-after")?.trim();
-  if (guidance) {
-    const ms = Number.isFinite(Number(guidance))
-      ? Number(guidance) * 1000
-      : Date.parse(guidance) - Date.now();
-    if (Number.isFinite(ms) && ms >= 0) return Math.ceil(ms);
-  }
-  const ms = Number(h?.get("retry-after-ms"));
-  if (Number.isFinite(ms) && ms > 0) return Math.ceil(ms);
-  return error.status === 429 ? 15000 : 500;
-}
-
 async function infer<T>(
   system: string,
   user: string,
@@ -36,7 +23,6 @@ async function infer<T>(
 ): Promise<T> {
   const apiKey = process.env.GROQ_API_KEY?.trim();
   if (!apiKey) throw new AnalysisError("key");
-  const model = process.env.GROQ_MODEL?.trim() || "openai/gpt-oss-120b";
   const timeout = Math.min(
     60000,
     Math.max(1000, Number(process.env.GROQ_TIMEOUT_MS) || 25000),
@@ -48,13 +34,52 @@ async function infer<T>(
     timeout,
     logLevel: "off",
   });
+  const chain = models();
   return guarded(system, user, timeout, async (signal, deadline) => {
-    let invalid = new AnalysisError("invalid");
+    let index = 0;
     let correction = "";
-    // Share a single retry between transport and validation failures.
-    for (let attempt = 0; attempt < 2; attempt++) {
+    let retryUsed = false;
+    let last = new AnalysisError("unavailable");
+    // Transport recovery and output repair spend the same call budget as fallback.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      checkSharedLimit();
+      while (index < chain.length && remainingCooldown(chain[index])) {
+        if (correction) throw last;
+        index++;
+      }
+      if (index === chain.length) {
+        const wait = Math.min(...chain.map(remainingCooldown));
+        if (wait) throw new AnalysisError("busy", wait);
+        throw last;
+      }
+      const model = chain[index];
       const remaining = deadline - Date.now();
       if (signal.aborted || remaining <= 0) throw new AnalysisError("timeout");
+      const start = Date.now();
+      let usage:
+        | {
+            prompt_tokens?: number;
+            completion_tokens?: number;
+            total_tokens?: number;
+          }
+        | undefined;
+      const count = (n?: number) =>
+        n !== undefined && Number.isSafeInteger(n) && n >= 0 ? n : null;
+      function report(error?: AnalysisError) {
+        console.info("groq.attempt", {
+          operation: format.json_schema.name,
+          model: modelLabel(model),
+          inputTokens: count(usage?.prompt_tokens),
+          outputTokens: count(usage?.completion_tokens),
+          totalTokens: count(usage?.total_tokens),
+          latencyMs: Date.now() - start,
+          fallback: index > 0,
+          error: error?.code ?? null,
+        });
+      }
+      // The guard may finish before a stalled transport settles.
+      const abort = () => report(new AnalysisError("timeout"));
+      signal.addEventListener("abort", abort, { once: true });
       let content;
       try {
         const response = await client.chat.completions.create(
@@ -73,41 +98,56 @@ async function infer<T>(
           },
           { signal, timeout: remaining },
         );
+        usage = response.usage;
         content = response.choices[0]?.message.content;
       } catch (error) {
-        if (signal.aborted || error instanceof Groq.APIConnectionTimeoutError)
-          throw new AnalysisError("timeout");
-        if (!(error instanceof Groq.APIError))
-          throw new AnalysisError("unavailable");
-        const status = error.status;
-        if (status === 401 || status === 403) throw new AnalysisError("auth");
-        if (status === 429) throw new AnalysisError("busy", retryDelay(error));
-
-        if (status === 400 || status === 404) throw new AnalysisError("model");
-        const delay = retryDelay(error);
+        if (signal.aborted) throw new AnalysisError("timeout");
+        const { failure, next, retry } = classify(error, model, signal);
+        report(failure);
+        if (correction) throw failure;
+        if (next) {
+          if (attempt < 2 && index + 1 < chain.length) {
+            last = failure;
+            index++;
+            continue;
+          }
+          const wait = Math.min(...chain.map(remainingCooldown));
+          throw wait ? new AnalysisError(failure.code, wait) : failure;
+        }
         if (
-          !attempt &&
-          (error instanceof Groq.APIConnectionError ||
-            status === 408 ||
-            Number(status) >= 500) &&
-          delay >= 0 &&
-          delay <= 2000 &&
-          Date.now() + delay < deadline
+          attempt < 2 &&
+          !retryUsed &&
+          retry !== undefined &&
+          retry <= 2000 &&
+          Date.now() + retry < deadline
         ) {
-          await new Promise((resolve) => setTimeout(resolve, delay));
+          retryUsed = true;
+          signal.removeEventListener("abort", abort);
+          await new Promise((resolve) => setTimeout(resolve, retry));
           continue;
         }
-        throw new AnalysisError(status === 408 ? "timeout" : "unavailable");
+        throw failure;
+      } finally {
+        signal.removeEventListener("abort", abort);
       }
+      if (signal.aborted) throw new AnalysisError("timeout");
       try {
-        return parse(JSON.parse(content ?? ""));
+        const result = parse(JSON.parse(content ?? ""));
+        if (Date.now() >= deadline) throw new AnalysisError("timeout");
+        report();
+        return result;
       } catch (error) {
-        invalid =
+        const invalid =
           error instanceof AnalysisError ? error : new AnalysisError("invalid");
+        report(invalid);
+        if (invalid.code === "timeout" || retryUsed || attempt === 2)
+          throw invalid;
+        last = invalid;
+        retryUsed = true;
         correction = "\n" + repair;
       }
     }
-    throw invalid;
+    throw last;
   });
 }
 

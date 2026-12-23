@@ -6,6 +6,13 @@ import { AnalysisError } from "../errors";
 const pending = new Set<string>();
 let blockedUntil = 0;
 const starts: number[] = [];
+export function checkSharedLimit() {
+  const now = Date.now();
+  if (blockedUntil > now) throw new AnalysisError("busy", blockedUntil - now);
+}
+export function blockSharedLimit(delay: number) {
+  blockedUntil = Math.max(blockedUntil, Date.now() + delay);
+}
 export async function guarded<T>(
   system: string,
   user: string,
@@ -13,7 +20,7 @@ export async function guarded<T>(
   run: (signal: AbortSignal, deadline: number) => Promise<T>,
 ) {
   const now = Date.now();
-  if (blockedUntil > now) throw new AnalysisError("busy", blockedUntil - now);
+  checkSharedLimit();
   const key = createHash("sha256").update(system).update(user).digest("hex");
   while (starts.length && starts[0] <= now - 60000) starts.shift();
   if (pending.has(key) || pending.size >= 4)
@@ -32,10 +39,6 @@ export async function guarded<T>(
       }, timeout);
     });
     return await Promise.race([expired, run(controller.signal, now + timeout)]);
-  } catch (e) {
-    if (e instanceof AnalysisError && e.code === "busy" && e.retryAfterMs)
-      blockedUntil = Math.max(blockedUntil, Date.now() + e.retryAfterMs);
-    throw e;
   } finally {
     clearTimeout(timer);
     pending.delete(key);
