@@ -9,7 +9,7 @@ export const messages = {
   invalid:
     "We couldn't verify some extracted requirements. Please retry the analysis.",
   evidence:
-    "A source quote did not match. We couldn't verify some extracted requirements. Please retry the analysis.",
+    "We couldn't verify some extracted requirements. Please retry the analysis. Check the source wording and any conflicting instructions.",
   unexpected: "Unexpected analysis error. Please retry.",
   model:
     "Groq rejected the request. Check GROQ_MODEL and strict output support.",

@@ -13,12 +13,13 @@ import {
   knownAnswer,
 } from "../clarification";
 import { AnalysisError } from "../errors";
+import { EvidenceError } from "../evidence";
 
 async function infer<T>(
   system: string,
   user: string,
   format: typeof responseFormat | typeof clarificationFormat,
-  parse: (raw: unknown) => T,
+  parse: (raw: unknown, onRecovery: () => void) => T,
   repair: string,
 ): Promise<T> {
   const apiKey = process.env.GROQ_API_KEY?.trim();
@@ -65,6 +66,7 @@ async function infer<T>(
         | undefined;
       const count = (n?: number) =>
         n !== undefined && Number.isSafeInteger(n) && n >= 0 ? n : null;
+      let recovered = false;
       function report(error?: AnalysisError) {
         console.info("groq.attempt", {
           operation: format.json_schema.name,
@@ -74,6 +76,9 @@ async function infer<T>(
           totalTokens: count(usage?.total_tokens),
           latencyMs: Date.now() - start,
           fallback: index > 0,
+          ...(correction ? { corrective: true } : {}),
+          ...(recovered ? { recovery: "formatting" } : {}),
+          ...(error instanceof EvidenceError ? { reason: error.reason } : {}),
           error: error?.code ?? null,
         });
       }
@@ -132,7 +137,9 @@ async function infer<T>(
       }
       if (signal.aborted) throw new AnalysisError("timeout");
       try {
-        const result = parse(JSON.parse(content ?? ""));
+        const result = parse(JSON.parse(content ?? ""), () => {
+          recovered = true;
+        });
         if (Date.now() >= deadline) throw new AnalysisError("timeout");
         report();
         return result;
@@ -145,6 +152,19 @@ async function infer<T>(
         last = invalid;
         retryUsed = true;
         correction = "\n" + repair;
+        if (invalid instanceof EvidenceError) {
+          correction +=
+            " Previous check failed: " +
+            invalid.reason +
+            ". Check each row against its own source span. Remove unsupported claims.";
+          const alternative = chain.indexOf("qwen/qwen3.8-27b");
+          if (
+            model === "openai/gpt-oss-120b" &&
+            alternative > index &&
+            !remainingCooldown(chain[alternative])
+          )
+            index = alternative;
+        }
       }
     }
     throw last;
@@ -153,13 +173,37 @@ async function infer<T>(
 
 export const live: IntelligenceClient = {
   async analyseRequest({ originalRequest }) {
-    return infer(
-      analysisPrompt,
-      originalRequest,
-      responseFormat,
-      (raw) => buildProject(originalRequest, raw),
-      "Regenerate with verbatim quotes, occurrence 1 for the first match, null and zero for missing. Only open rows have questions. Use unique titles, 0 for independent capability references and separate confirmed outputs from absent workflow decisions. Keep vague preferences open and quote the relevant words. Use related [] unless necessary.",
-    );
+    let partial: ReturnType<typeof buildProject> | undefined;
+    try {
+      return await infer(
+        analysisPrompt,
+        originalRequest,
+        responseFormat,
+        (raw, onRecovery) => {
+          try {
+            return buildProject(originalRequest, raw, { onRecovery });
+          } catch (error) {
+            if (error instanceof EvidenceError && !partial) {
+              // Keep a validated candidate in case correction fails or times out.
+              try {
+                partial = buildProject(originalRequest, raw, { partial: true });
+              } catch {
+                // A malformed graph or no independently confirmed content is unsafe.
+              }
+            }
+            throw error;
+          }
+        },
+        "Regenerate with verbatim quotes, occurrence 1 for the first match, null and zero for missing. Only open rows have questions. Use unique titles, 0 for independent capability references and separate confirmed outputs from absent workflow decisions. Keep vague preferences open and quote the relevant words. Use related [] unless necessary.",
+      );
+    } catch (error) {
+      if (!partial) throw error;
+      console.info("groq.recovery", {
+        operation: "brief",
+        recovery: "partial",
+      });
+      return partial;
+    }
   },
   async clarifyRequirement(input) {
     if (!input.context) throw new AnalysisError("context");

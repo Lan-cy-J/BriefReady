@@ -49,7 +49,11 @@ export function sections(p: Project) {
     {
       heading: p.title,
       rows: [
-        (p.analysisMode === "mock" ? "Demo brief" : "Project brief") +
+        (p.analysisMode === "mock"
+          ? "Demo brief"
+          : p.requirements.some((r) => r.category === "source_review")
+            ? "Partial draft · Check against the original request"
+            : "Project brief") +
           " · " +
           score.score +
           "% clarity" +

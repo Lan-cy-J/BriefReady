@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import styles from "./workspace.module.css";
 import { samples } from "@/shared/constants/samples";
+import { fixtures } from "@/shared/fixtures";
 import { limit, type AnalysisMode } from "@/shared/contracts";
 import { useProjectStore } from "@/shared/store";
 import { Brand } from "@/components/shell/Frame";
@@ -43,6 +44,11 @@ export function LandingPage({ mode = "mock" }: { mode?: AnalysisMode } = {}) {
     projects = s.getRecentProjects();
   const seconds = useRetryCountdown(s.ui.retryAt);
   const { loading, currentError } = s.ui;
+  const prepared =
+    mode === "live" &&
+    currentError &&
+    !loading &&
+    fixtures.find((f) => f.originalRequest === value);
   return (
     <>
       <header className="top">
@@ -203,7 +209,26 @@ export function LandingPage({ mode = "mock" }: { mode?: AnalysisMode } = {}) {
               continue.
             </p>
           ) : currentError ? (
-            <p role="alert">{currentError}</p>
+            <>
+              <p role="alert">{currentError}</p>
+              {prepared && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="outline"
+                    type="button"
+                    onClick={() =>
+                      router.push("/project/" + s.createProject(prepared))
+                    }
+                  >
+                    Open prepared example
+                  </Button>
+                  <span className="muted">
+                    Uses a saved demo for this exact request. No live AI
+                    results.
+                  </span>
+                </div>
+              )}
+            </>
           ) : null}
         </div>
         <div className="row footnote">
