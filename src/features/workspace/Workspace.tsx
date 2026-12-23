@@ -91,7 +91,7 @@ export function Workspace({ id }: { id: string }) {
         <span className="muted flex items-center">
           {!s.storageError && (
             <>
-              <Check size={16} /> Saved locally
+              <Check size={16} /> {s.saving ? "Saving…" : "Saved locally"}
             </>
           )}
         </span>

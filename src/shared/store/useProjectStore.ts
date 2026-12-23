@@ -28,7 +28,7 @@ import { answer } from "@/shared/domain/decisions";
 import { currentScope, syncObjective } from "@/shared/domain/scope";
 import { reconcile } from "@/shared/domain/dependencies";
 import { activeProject } from "./selectors";
-import { restore, key, serialize } from "./persistence";
+import { restore, key, serialize, sameRecord, mergeChanges } from "./persistence";
 type Edit = (id: string, value: string) => void;
 type Select = (id: string) => void;
 interface Store {
@@ -36,6 +36,8 @@ interface Store {
   ui: ProjectUIState;
   hydrated: boolean;
   storageError: boolean;
+  saving: boolean;
+  conflict: boolean;
   hydrate: () => void;
   createProject: (p: Project) => string;
   applyAnalysis: (p: Project) => string;
@@ -184,6 +186,8 @@ export const useProjectStore = create<Store>((set, get) => {
     ui: initial,
     hydrated: false,
     storageError: false,
+    saving: false,
+    conflict: false,
     hydrate() {
       if (get().hydrated) return;
       try {
@@ -518,12 +522,78 @@ export const useProjectStore = create<Store>((set, get) => {
       }),
   };
 });
+let pendingWrites = 0;
+let syncing = false;
+function refresh() {
+  const state = useProjectStore.getState();
+  if (!state.hydrated || state.storageError || pendingWrites) return;
+  try {
+    const projects = restore(localStorage.getItem(key));
+    if (serialize(projects) === serialize(state.projects)) return;
+    // Don't swap the record underneath an open editor, proposal or preview.
+    const current = activeProject(state);
+    const remote = projects.find((p) => p.id === current?.id);
+    if (
+      current &&
+      window.location.pathname.startsWith("/project/") &&
+      !sameRecord(current,remote)
+    ) {
+      useProjectStore.setState({ conflict: true, storageError: true });
+      return;
+    }
+    syncing = true;
+    useProjectStore.setState({ projects });
+  } catch {
+    useProjectStore.setState({ storageError: true });
+  } finally {
+    syncing = false;
+  }
+}
+export function listenForChanges() {
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === key || event.key === null) refresh();
+  };
+  window.addEventListener("storage", onStorage);
+  window.addEventListener("pageshow", refresh);
+  return () => {
+    window.removeEventListener("storage", onStorage);
+    window.removeEventListener("pageshow", refresh);
+  };
+}
+
 useProjectStore.subscribe((s, prev) => {
-  if (prev.hydrated && s.projects !== prev.projects && !s.storageError) {
+  if (
+    syncing ||
+    !prev.hydrated ||
+    s.projects === prev.projects ||
+    s.storageError
+  )
+    return;
+  pendingWrites++;
+  useProjectStore.setState({ saving: true });
+  async function persist() {
     try {
-      localStorage.setItem(key, serialize(s.projects));
+      await navigator.locks.request(key, () => {
+        if (useProjectStore.getState().storageError) return;
+        const merged = mergeChanges(
+          restore(localStorage.getItem(key)),
+          prev.projects,
+          s.projects,
+        );
+        if (!merged) {
+          useProjectStore.setState({ storageError: true, conflict: true });
+          return;
+        }
+        localStorage.setItem(key, serialize(merged));
+      });
     } catch {
       useProjectStore.setState({ storageError: true });
+    } finally {
+      if (!--pendingWrites) {
+        useProjectStore.setState({ saving: false });
+        refresh();
+      }
     }
   }
+  void persist();
 });
