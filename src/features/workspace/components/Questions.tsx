@@ -1,3 +1,4 @@
+import { answerOptions } from "@/shared/domain/workflowOptions";
 import { useRetryCountdown } from "../useRetryCountdown";
 import { Reconsideration } from "./ExclusionActions";
 import { displayId } from "../format";
@@ -30,7 +31,8 @@ export function Questions({
   const seconds = useRetryCountdown(task?.retryAt);
   const draft = q ? drafts[q.id] : undefined;
   const answer = draft?.text.trim() ?? "";
-  const chosen = q?.suggestedAnswers.find((a) => a.id === draft?.optionId);
+  const options = q ? answerOptions(p, q) : [];
+  const chosen = options.find((a) => a.id === draft?.optionId);
   const notes = p.decisions.filter(
     (d) =>
       d.requirementId === q?.requirementId &&
@@ -122,7 +124,7 @@ export function Questions({
                 </Button>
               )}
               <div className="grid gap-2 my-4">
-                {q.suggestedAnswers.map((a) => (
+                {options.map((a) => (
                   <Button
                     key={a.id}
                     variant="outline"
@@ -138,6 +140,17 @@ export function Questions({
                   </Button>
                 ))}
               </div>
+              {chosen?.alternativeId && (
+                <p className="muted mb-2">
+                  {chosen.description} Approval applies the same scope as the
+                  visual workflow, including{" "}
+                  {sim?.alternatives
+                    .find((a) => a.id === chosen.alternativeId)
+                    ?.scopeImpact.additionalDeliverables.join(", ") ||
+                    "the selected workflow steps"}
+                  .
+                </p>
+              )}
               {q.allowCustomAnswer && (
                 <label>
                   Your answer
@@ -175,7 +188,7 @@ export function Questions({
                       <Button
                         onClick={() => {
                           if (review) s.rejectClarification(review.requestId);
-                          s.answerQuestion(q.id, chosen.label);
+                          s.answerQuestion(q.id, chosen.label, chosen.id);
                           set({ ...drafts, [q.id]: { text: "" } });
                         }}
                       >

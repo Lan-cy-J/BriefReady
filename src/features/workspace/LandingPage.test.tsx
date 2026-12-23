@@ -105,3 +105,24 @@ it("counts down to a manual retry without changing the request", () => {
   fireEvent.click(screen.getByText("Analyse request"));
   expect(analyseRequest).toHaveBeenCalledWith("A small shop");
 });
+
+it("keeps greetings for editing and submits meaningful short requests", () => {
+  const analyseRequest = vi.fn().mockResolvedValue(undefined);
+  useProjectStore.setState({ hydrated: true, analyseRequest });
+  render(<LandingPage mode="live" />);
+  const input = screen.getByLabelText("Client request");
+  for (const value of [
+    "Hello!",
+    "Design a logo.",
+    "Build a portfolio website.",
+    "Create a booking app.",
+  ]) {
+    fireEvent.change(input, { target: { value } });
+    fireEvent.click(screen.getByText("Analyse request"));
+    if (value === "Hello!") {
+      expect(screen.getByText(/Please describe what/)).toBeTruthy();
+      expect(screen.getByDisplayValue(value)).toBeTruthy();
+      expect(analyseRequest).not.toHaveBeenCalled();
+    } else expect(analyseRequest).toHaveBeenCalledWith(value);
+  }
+});

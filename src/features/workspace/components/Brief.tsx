@@ -56,15 +56,26 @@ export function Brief({ project: p }: { project: Project }) {
         <div className="notice" role="alert">
           <strong>Review required</strong>
           <p>
-            Check your saved objective against the current scope below. Edit the
-            wording or replace it with this summary.
+            Copy and PDF currently use the scope below. Check the saved wording
+            against it before keeping or editing your objective.
           </p>
           <p>{currentScope(p)}</p>
           <button className="blue" onClick={s.resetObjective}>
             Use current scope as objective
           </button>
+          <button
+            className="blue block"
+            onClick={() => s.updateObjective(p.objective)}
+          >
+            Keep my edited objective
+          </button>
           <h3>Saved wording for review</h3>
         </div>
+      )}
+      {!objectiveNeedsReview(p) && (
+        <small className="muted">
+          This objective appears in copies and PDFs.
+        </small>
       )}
       <Editable
         multiline
@@ -122,7 +133,7 @@ export function Brief({ project: p }: { project: Project }) {
                 <Editable
                   mode="rename"
                   value={r.title}
-                  label={"Edit " + r.id}
+                  label={"Edit " + displayId(p, r.id)}
                   save={(title) => s.updateRequirement(r.id, title)}
                 />
                 {r.status === "excluded" ? (
@@ -134,7 +145,7 @@ export function Brief({ project: p }: { project: Project }) {
                 ) : (
                   <Editable
                     mode="exclude"
-                    label={"Exclude " + r.id}
+                    label={"Exclude " + displayId(p, r.id)}
                     save={(reason) => {
                       s.excludeRequirement(r.id, reason);
                       selectMovedRequirement(r.id);

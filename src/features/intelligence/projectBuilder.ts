@@ -1,3 +1,4 @@
+import { withoutReferences } from "./references";
 import { resolveEvidence } from "./evidence";
 import { project, weights, type Project } from "@/shared/contracts";
 import { extraction, type Extraction } from "./extraction";
@@ -90,9 +91,10 @@ export function buildProject(
           .filter(Boolean)
           .join("\n");
       if (
-        row.deliverable ||
-        category === "capability" ||
-        data.requirements.some((x) => x.capability === i + 1)
+        category !== "responsibility" &&
+        (row.deliverable ||
+          category === "capability" ||
+          data.requirements.some((x) => x.capability === i + 1))
       )
         p.deliverables.push({
           id: "D-" + n,
@@ -106,6 +108,7 @@ export function buildProject(
         });
     }
     if (question) {
+      question.text = withoutReferences(question.text);
       const key = question.text.trim().toLowerCase();
       check(!seen.has(key), "Duplicate question");
       seen.add(key);
@@ -113,7 +116,7 @@ export function buildProject(
         id: qid,
         requirementId: id,
         question: question.text,
-        rationale: question.why,
+        rationale: withoutReferences(question.why),
         priority,
         suggestedAnswers: [...new Set(question.options)].map((label, j) => ({
           id: qid + "-" + j,
@@ -165,32 +168,6 @@ export function buildProject(
 }
 
 function protectConstraints(source: string, data: Extraction) {
-  if (
-    ["branding", "design"].includes(data.category) &&
-    /\b(logo|templates?|business cards?)\b/i.test(source) &&
-    !data.requirements.some((r) => r.question) &&
-    !/(format|svg|png|pdf|jpeg|jpg|psd|eps|figma|vector|canva|editable|print.ready)/i.test(
-      source,
-    )
-  ) {
-    data.requirements.push({
-      title: "Final file formats",
-      description: "Delivery formats have not been specified.",
-      category: "delivery",
-      status: "open",
-      quote: null,
-      occurrence: 0,
-      priority: "important",
-      deliverable: false,
-      question: {
-        text: "Which file formats do you need for each design?",
-        why: "The final files depend on where the designs will be used.",
-        options: [],
-        simulation: null,
-        risk: null,
-      },
-    });
-  }
   const addExclusion = (quote: string, title: string) => {
     if (
       !data.requirements.some(

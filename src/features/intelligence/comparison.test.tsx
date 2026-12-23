@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { brief } from "../workspace/format";
 import { it, expect, vi } from "vitest";
 import { render, cleanup, screen } from "@testing-library/react";
 import { Simulator } from "@/features/simulator";
@@ -115,4 +116,62 @@ it("uses the approval transition for exact preview and reverses conditional answ
   expect(project.safeParse(active()).success).toBe(true);
   expect(http).not.toHaveBeenCalled();
   http.mockRestore();
+});
+
+it.each(simulationType.options)(
+  "uses the same scope for text and visual %s choices",
+  (type) => {
+    const store = useProjectStore.getState;
+    const active = () => activeProject(store())!;
+    const initial = studio();
+    const sim = initial.simulations.find((s) => s.simulationType === type)!;
+    const visual = (id: string) => {
+      store().openSimulator(sim.id);
+      store().selectSimulationAlternative(id);
+      store().approveWorkflow();
+    };
+    for (const a of sim.alternatives) {
+      const other = sim.alternatives.find((x) => x.id !== a.id)!;
+      store().createProject(initial);
+      const option = active()
+        .questions.find((q) => q.id === sim.questionId)!
+        .suggestedAnswers.find((o) => o.alternativeId === a.id)!;
+      store().answerQuestion(sim.questionId, option.label, option.id);
+      const text = active();
+      expect(text.decisions[0]).toMatchObject({
+        source: "clarification",
+        alternativeId: a.id,
+      });
+      visual(a.id);
+      expect(active()).toBe(text);
+      visual(other.id);
+      store().answerQuestion(sim.questionId, option.label, option.id);
+      expect(active().decisions.map((d) => d.alternativeId)).toEqual([
+        a.id,
+        other.id,
+        a.id,
+      ]);
+      expect(active().questions).toEqual(text.questions);
+      store().createProject(initial);
+      visual(a.id);
+      expect(active().decisions[0].source).toBe("simulation");
+      expect(readinessScore(active())).toEqual(readinessScore(text));
+      expect(active().questions).toEqual(text.questions);
+      expect(active().deliverables).toEqual(text.deliverables);
+      expect(active().risks).toEqual(text.risks);
+      expect(brief(active())).toBe(brief(text));
+    }
+  },
+);
+it("supports the old live gateway answer without inventing a cart", () => {
+  const p = studio();
+  const s = useProjectStore.getState();
+  s.createProject(p);
+  s.answerQuestion(p.simulations[0].questionId, "Integrated payment gateway");
+  const saved = activeProject(useProjectStore.getState())!;
+  expect(saved.decisions[0].alternativeId).toBe(
+    p.simulations[0].alternatives[1].id,
+  );
+  expect(brief(saved)).not.toContain("Shopping cart");
+  expect(brief(saved)).toContain("Which payment service");
 });

@@ -107,6 +107,7 @@ it("A: builds a validated brief with local readiness and only confirmed outputs"
     "unclear",
     "unclear",
     "missing",
+    "missing", // sign-off
   ]);
   expect(p.requirements[3]).toMatchObject({
     evidence: [],
@@ -119,7 +120,7 @@ it("A: builds a validated brief with local readiness and only confirmed outputs"
     status: "pending",
   });
   expect(p.risks[0].evidence[0].quote).toBe("quickly");
-  expect(readinessScore(p).score).toBe(25);
+  expect(readinessScore(p).score).toBe(20);
   expect(http).toHaveBeenCalledTimes(1);
   expect((await run()).id).not.toBe(p.id);
 });
@@ -174,9 +175,12 @@ it("C: preserves design constraints without a simulator", async () => {
   const p = await run(
     "Create a logo and Instagram templates for a coffee shop. I need three revisions and final files in SVG and PNG.",
   );
-  expect(p.requirements.map((r) => r.title)).toEqual(
-    requirements.map((r) => r.quote),
-  );
+  expect(p.requirements.map((r) => r.title)).toEqual([
+    ...requirements.map((r) => r.quote),
+    "Design direction",
+    "Project timeline",
+    "Acceptance criteria",
+  ]);
   expect(p.simulations).toEqual([]);
 });
 it("D: retains comparison ambiguity and textual questions", async () => {
@@ -196,7 +200,11 @@ it("D: retains comparison ambiguity and textual questions", async () => {
     "We need a mobile app like Uber for dog walking. Keep it simple.",
   );
   expect(p.requirements[2].status).toBe("unclear");
-  expect(p.questions).toHaveLength(2);
+  expect(p.questions).toHaveLength(4);
+  expect(p.requirements.slice(-2).map((r) => r.title)).toEqual([
+    "Project timeline",
+    "Acceptance criteria",
+  ]);
   expect(p.simulations).toEqual([]);
   expect(p.questions[0].simulatorType).toBeUndefined();
 });
@@ -222,10 +230,12 @@ for (const [name, mutate] of Object.entries<(data: Extraction) => void>({
     d.requirements[0].quote = "fake";
   },
   occurrence: (d) => {
-    d.requirements[0].occurrence = 2;
+    // Unique spans are recoverable. An invalid index on repeated text is not.
+    d.requirements[0].quote = "e";
+    d.requirements[0].occurrence = 99;
   },
   missing: (d) => {
-    d.requirements[3].quote = "website";
+    d.requirements[3].occurrence = 1; // A null quote must always have occurrence zero.
   },
   dangling: (d) => {
     d.requirements[2].question!.risk!.related = [8];
@@ -285,4 +295,18 @@ it("reports timeout and lets the user retry", async () => {
   });
   respond(example());
   expect(await store().analyseRequest(originalRequest)).toBeTruthy();
+});
+
+it("handles greeting-only input without inference and canonicalizes unique quotes in one call", async () => {
+  const greeting = await submitAnalysis({ originalRequest: "Hello!" });
+  expect(greeting.ok || greeting.error).toMatch(/describe what/i);
+  expect(http).not.toHaveBeenCalled();
+  const data = example();
+  data.requirements[0].occurrence = 2;
+  data.requirements[3].quote = "website";
+  respond(data);
+  const verified = await run();
+  expect(verified.requirements[0].evidence[0].quote).toBe("website");
+  expect(verified.requirements[3].status).toBe("unclear");
+  expect(http).toHaveBeenCalledTimes(1);
 });

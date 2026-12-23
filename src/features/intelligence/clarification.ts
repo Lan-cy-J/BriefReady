@@ -1,3 +1,4 @@
+import { withoutReferences } from "./references";
 import { daysUntilDate, relativeEstimate } from "./timing";
 import { AnalysisError } from "./errors";
 import { z } from "zod";
@@ -91,6 +92,19 @@ export function buildClarification(
   const { context: c, questionId, requirementId, answer } = input;
   if (!c) throw Error("Context required");
   const data = interpretation.parse(raw);
+  data.interpretation = withoutReferences(data.interpretation);
+  data.assumptions = data.assumptions.map(withoutReferences);
+  data.deliverables = data.deliverables.map(withoutReferences);
+  for (const f of data.followUps) {
+    f.title = withoutReferences(f.title);
+    f.question = withoutReferences(f.question);
+    f.why = withoutReferences(f.why);
+  }
+  for (const risk of data.risks) {
+    risk.title = withoutReferences(risk.title);
+    risk.action = withoutReferences(risk.action);
+    risk.impact = withoutReferences(risk.impact);
+  }
   if (Object.values(data).some((x) => Array.isArray(x) && x.length > 3))
     throw Error("Too many proposals");
   const proposalId = crypto.randomUUID(),
@@ -154,8 +168,8 @@ export function buildClarification(
       requirementId: c.relevantRequirements[x.earlier - 1].id,
       earlier: prior,
       conflicting: answer,
-      reason: x.reason,
-      question: x.question,
+      reason: withoutReferences(x.reason),
+      question: withoutReferences(x.question),
     };
   });
   const timing = /\b(date|deadline|launch|delivery|timeline|when|due)\b/i;

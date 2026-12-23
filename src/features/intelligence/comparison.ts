@@ -1,3 +1,4 @@
+import { answerOptions } from "@/shared/domain/workflowOptions";
 import { includedDeliverables } from "@/shared/domain/scope";
 import {
   simulation,
@@ -109,6 +110,7 @@ export function attachComparison(
     return;
   q.simulatorType = type;
   p.simulations.push(parsed.data);
+  q.suggestedAnswers = answerOptions(p, q);
   for (const child of children) {
     p.requirements.push(child.requirement);
     p.questions.push(child.question);

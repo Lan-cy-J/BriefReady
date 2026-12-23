@@ -8,6 +8,7 @@ import {
   simulationResult,
   type IntelligenceClient,
 } from "@/shared/contracts";
+import { needsDetails, requestHint } from "@/shared/domain/request";
 import { analysisMode } from "./mode";
 import { mock } from "./mock";
 import { AnalysisError, messages } from "./errors";
@@ -35,6 +36,8 @@ export async function submitAnalysis(
 ) {
   const parsed = analysisInput.safeParse(input);
   if (!parsed.success) return failure(new AnalysisError("input"));
+  if (needsDetails(parsed.data.originalRequest))
+    return { ok: false, error: requestHint, retryAfterMs: undefined } as const;
   try {
     const data = analysisResult.parse(
       await (await provider()).analyseRequest(parsed.data),

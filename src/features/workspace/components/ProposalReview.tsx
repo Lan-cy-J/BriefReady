@@ -108,7 +108,7 @@ export function ProposalReview({
         <p className="whitespace-pre-wrap">{task.answer}</p>
       </div>
       <div>
-        <h3>Interpretation</h3>
+        <h3>Interpretation · {displayId(project, task.questionId)}</h3>
         <p>{proposal.interpretation}</p>
       </div>
       {note && (
@@ -119,7 +119,10 @@ export function ProposalReview({
       )}
       {proposal.contradictions.map((c, i) => (
         <div key={i} className="notice">
-          <h3>Conflict · {title(c.requirementId)}</h3>
+          <h3>
+            Conflict · {displayId(project, c.requirementId)} ·{" "}
+            {title(c.requirementId)}
+          </h3>
           <div className="grid grid-cols-2 gap-3 my-2">
             <p>
               <b>Earlier</b>

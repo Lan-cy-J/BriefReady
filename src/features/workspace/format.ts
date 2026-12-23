@@ -14,6 +14,7 @@ import {
 export function displayId(p: Project, id: string) {
   const index = p.requirements.findIndex((r) => r.id === id);
   const question = p.questions.findIndex((q) => q.id === id);
+  if (index < 0 && question < 0) return "Proposed";
   return (
     (index >= 0 ? "R-" : "Q-") +
     String(1 + (index >= 0 ? index : question)).padStart(2, "0")
@@ -33,7 +34,7 @@ export function clientMessage(p: Project) {
       : review
         ? "I’ll follow up once the review is complete."
         : "There are no open questions at present.",
-    ...qs.map((q, i) => i + 1 + ". " + q.question),
+    ...qs.map((q) => displayId(p, q.id) + " · " + q.question),
     "Thank you!",
   ]
     .filter(Boolean)
@@ -94,7 +95,7 @@ export function sections(p: Project) {
               )
             : undefined;
         const source =
-          decision?.source === "simulation"
+          decision?.alternativeId || decision?.source === "simulation"
             ? "Workflow approval"
             : decision?.source === "reviewer"
               ? "Reviewer-approved scope change"

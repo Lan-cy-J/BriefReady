@@ -27,12 +27,25 @@ export function checkProposal(p: Project, input: ClarificationResult) {
       r.applicability &&
       r.status !== "excluded",
   );
+  const parent = p.decisions.findLast(
+    (d) => d.questionId === result.questionId,
+  );
+  const previousChildren = new Set(
+    p.requirements
+      .filter((r) => parent && r.parentDecisionId === parent.id)
+      .flatMap((r) => r.linkedQuestionIds),
+  );
+  const affected = new Set(
+    [...p.requirements, ...result.proposals].map((r) => r.id),
+  );
   if (
     !info ||
     !q ||
     !target ||
     info.projectId !== p.id ||
     info.baseRevision !== p.revision ||
+    info.affectedRequirementIds.some((id) => !affected.has(id)) ||
+    result.deactivate.some((id) => !previousChildren.has(id)) ||
     result.proposals.length > 3 ||
     result.newQuestions.length !== result.proposals.length ||
     result.proposals.some(

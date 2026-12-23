@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useEffect } from "react";
 import { Toaster } from "sonner";
 import { MotionConfig } from "motion/react";
-import { useProjectStore } from "@/shared/store";
+import { useProjectStore, listenForChanges } from "@/shared/store";
 export function Brand() {
   return (
     <Link href="/" className="brand">
@@ -25,13 +25,19 @@ export function Brand() {
 }
 export function Frame({ children }: { children: React.ReactNode }) {
   const hydrate = useProjectStore((s) => s.hydrate),
+    conflict = useProjectStore((s) => s.conflict),
     error = useProjectStore((s) => s.storageError);
-  useEffect(() => hydrate(), [hydrate]);
+  useEffect(() => {
+    hydrate();
+    return listenForChanges();
+  }, [hydrate]);
   return (
     <MotionConfig reducedMotion="user">
       {error && (
         <div role="alert">
-          Browser storage unavailable or incompatible. Changes are temporary.
+          {conflict
+            ? "Another tab changed or deleted this project. Saving is paused in this tab. Copy any unsaved edits, then reload to see the latest projects."
+            : "Browser storage unavailable or incompatible. Changes are temporary."}
           Copy your work before leaving.
         </div>
       )}

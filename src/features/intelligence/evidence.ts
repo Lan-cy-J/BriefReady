@@ -49,20 +49,23 @@ export function resolveEvidence(
   source: string,
   row: Extraction["requirements"][number],
 ) {
-  const { quote, occurrence } = row;
+  const { quote } = row;
+  let { occurrence } = row;
   if (quote === null) {
     if (row.status !== "open")
       throw new EvidenceError("incorrect_source_reference");
     if (occurrence !== 0) throw new EvidenceError("invalid_occurrence");
     return;
   }
-  if (
-    !Number.isSafeInteger(occurrence) ||
-    occurrence < 1 ||
-    occurrence > source.length
-  )
-    throw new EvidenceError("invalid_occurrence");
+  const first = source.indexOf(quote);
+  if (first >= 0 && source.indexOf(quote, first + 1) < 0) occurrence = 1;
   if (source.includes(quote)) {
+    if (
+      !Number.isSafeInteger(occurrence) ||
+      occurrence < 1 ||
+      occurrence > source.length
+    )
+      throw new EvidenceError("invalid_occurrence");
     let exact;
     try {
       exact = locate(source, quote, occurrence - 1);
@@ -77,7 +80,7 @@ export function resolveEvidence(
     needle = needle.slice(1, -1).trim();
   const at = text.indexOf(needle);
   if (!needle || at < 0) throw new EvidenceError("quote_not_found");
-  if (occurrence !== 1 || text.indexOf(needle, at + 1) >= 0)
+  if (text.indexOf(needle, at + 1) >= 0)
     throw new EvidenceError("invalid_occurrence");
   const startIndex = boundaries.get(at),
     endIndex = boundaries.get(at + needle.length);

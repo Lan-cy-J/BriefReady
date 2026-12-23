@@ -327,3 +327,32 @@ it("distinguishes vague urgency from a binding prior date after evidence checks"
       .proposal?.resolutionStatus,
   ).toBe("contradictory");
 });
+
+it("keeps model numbering out of interpretation and generated follow-ups", () => {
+  const p = buildProject(source, data);
+  const input = clarificationFor(p, "Q-05", "Use a minimalist style");
+  const result = buildClarification(input, {
+    interpretation: "Q-08 addresses R-17.",
+    status: "resolved",
+    assumptions: ["Question 4"],
+    deliverables: [],
+    conflicts: [],
+    risks: [],
+    followUps: [
+      {
+        title: "Colours",
+        question: "What colours apply to Q-07?",
+        why: "Confirm Q-07.",
+        priority: "important",
+      },
+    ],
+  });
+  expect(result.questionId).toBe("Q-05");
+  expect(
+    JSON.stringify([
+      result.proposal?.interpretation,
+      result.proposal?.assumptions,
+      result.newQuestions[0].question,
+    ]),
+  ).not.toMatch(/Q-08|R-17|Question 4|Q-07/);
+});

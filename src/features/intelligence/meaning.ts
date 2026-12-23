@@ -1,3 +1,4 @@
+import { coverDecisions, coverResponsibilities } from "./coverage";
 import { locate } from "@/shared/contracts";
 import type { Extraction } from "./extraction";
 import { EvidenceError, resolveEvidence } from "./evidence";
@@ -36,7 +37,15 @@ export function validateMeaning(
       row.capability = 0;
     try {
       const span = resolveEvidence(source, row);
-      if (span && span.quote !== row.quote) {
+      // Only a unique span can recover an invalid occurrence. Canonicalize it
+      // before the later exact-offset checks and project construction.
+      if (
+        span &&
+        (span.quote !== row.quote ||
+          (row.occurrence !== 1 &&
+            source.indexOf(span.quote) === span.startIndex))
+      ) {
+        row.occurrence = 1;
         row.quote = span.quote;
         onRecovery?.();
       }
@@ -53,6 +62,7 @@ export function validateMeaning(
     }
   }
   if (rejected.size) isolate(data, rejected);
+  coverResponsibilities(data, source);
   separatePreferences(data, source);
   // Recover an omitted, explicitly requested UI quality only in an unqualified clause.
   const quality =
@@ -105,37 +115,7 @@ export function validateMeaning(
   // Choosing a route does not establish how the delivered work will be tested.
   for (const r of data.requirements)
     if (r.question?.simulation) r.category = "workflow";
-  if (
-    data.requirements.filter(
-      (r) =>
-        r.status === "confirmed" &&
-        (r.category === "capability" || r.deliverable),
-    ).length >= 3 &&
-    data.requirements.some((r) => r.question) &&
-    !data.requirements.some(
-      (r) =>
-        r.category === "acceptance" ||
-        /acceptance|sign.off|success criteria/i.test(r.title),
-    )
-  ) {
-    data.requirements.push({
-      title: "Acceptance criteria",
-      category: "acceptance",
-      status: "open",
-      quote: null,
-      occurrence: 0,
-      priority: "important",
-      description: "The conditions for sign-off are still open.",
-      deliverable: false,
-      question: {
-        text: "Which outcomes must you be able to verify before signing off on the work?",
-        why: "Define how the agreed outputs will be checked.",
-        options: [],
-        risk: null,
-        simulation: null,
-      },
-    });
-  }
+  coverDecisions(data, source);
   const seen = new Set<string>();
   for (const row of data.requirements) {
     const { quote, question, title, status, capability } = row;

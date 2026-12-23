@@ -114,7 +114,21 @@ export const project = shape.refine((p) => {
         ),
     ) &&
     p.questions.every(
-      (q) => valid(q.dependencies) && rs.includes(q.requirementId),
+      (q) =>
+        valid(q.dependencies) &&
+        rs.includes(q.requirementId) &&
+        q.suggestedAnswers.every(
+          (o) =>
+            !o.alternativeId ||
+            p.simulations.some(
+              (s) =>
+                s.questionId === q.id &&
+                s.alternatives.some(
+                  (a) =>
+                    a.id === o.alternativeId && a.proposedDecision === o.label,
+                ),
+            ),
+        ),
     ) &&
     [...p.risks, ...p.deliverables].every((d) =>
       d.relatedRequirementIds.every((i) => rs.includes(i)),

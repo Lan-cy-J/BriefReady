@@ -28,7 +28,13 @@ import { answer } from "@/shared/domain/decisions";
 import { currentScope, syncObjective } from "@/shared/domain/scope";
 import { reconcile } from "@/shared/domain/dependencies";
 import { activeProject } from "./selectors";
-import { restore, key, serialize } from "./persistence";
+import {
+  restore,
+  key,
+  serialize,
+  sameRecord,
+  mergeChanges,
+} from "./persistence";
 type Edit = (id: string, value: string) => void;
 type Select = (id: string) => void;
 interface Store {
@@ -36,6 +42,8 @@ interface Store {
   ui: ProjectUIState;
   hydrated: boolean;
   storageError: boolean;
+  saving: boolean;
+  conflict: boolean;
   hydrate: () => void;
   createProject: (p: Project) => string;
   applyAnalysis: (p: Project) => string;
@@ -57,7 +65,7 @@ interface Store {
   cancelReconsideration: Select;
   approveReconsideration: Edit;
   selectQuestion: Select;
-  answerQuestion: Edit;
+  answerQuestion: (id: string, value: string, optionId?: string) => void;
   skipQuestion: Select;
   reopenQuestion: Select;
   requestClarification: (questionId: string, answer: string) => Promise<void>;
@@ -157,11 +165,14 @@ export const useProjectStore = create<Store>((set, get) => {
     simulation()?.alternatives.find((a) => a.id === get().ui.alternativeId);
   const closeSimulator = () =>
     ui({ activeSimulationId: undefined, alternativeId: undefined });
-  function changeRequirement(id: string, fn: (r: Requirement) => void | false) {
+  function changeRequirement(
+    id: string,
+    fn: (r: Requirement, p: Project) => void | false,
+  ) {
     edit((p) => {
       const r = p.requirements.find((r) => r.id === id);
       if (!r) return false;
-      if (fn(r) === false) return false;
+      if (fn(r, p) === false) return false;
       r.updatedAt = p.updatedAt;
       reconcile(p);
     });
@@ -184,6 +195,8 @@ export const useProjectStore = create<Store>((set, get) => {
     ui: initial,
     hydrated: false,
     storageError: false,
+    saving: false,
+    conflict: false,
     hydrate() {
       if (get().hydrated) return;
       try {
@@ -272,7 +285,18 @@ export const useProjectStore = create<Store>((set, get) => {
     },
     updateRequirement: (id, title) => {
       if (title.trim())
-        changeRequirement(id, (r) => {
+        changeRequirement(id, (r, p) => {
+          for (const d of p.deliverables) {
+            if (
+              d.origin === "client_request" &&
+              d.relatedRequirementIds.length === 1 &&
+              d.relatedRequirementIds[0] === id &&
+              !d.alternativeId &&
+              !d.parentDecisionId &&
+              d.title === r.title
+            )
+              d.title = title;
+          }
           r.title = title;
           r.origin = "reviewer";
         });
@@ -301,9 +325,9 @@ export const useProjectStore = create<Store>((set, get) => {
     cancelReconsideration: (qid) => edit((p) => finishReview(p, qid)),
     approveReconsideration: (qid, title) =>
       edit((p) => finishReview(p, qid, title)),
-    answerQuestion: (id, value) =>
+    answerQuestion: (id, value, optionId) =>
       edit((p) => {
-        if (answer(p, id, value) === false) return false;
+        if (answer(p, id, value, undefined, optionId) === false) return false;
       }),
     async requestClarification(questionId, value) {
       const p = active(),
@@ -518,12 +542,86 @@ export const useProjectStore = create<Store>((set, get) => {
       }),
   };
 });
+// An immediate reload can cancel a queued Web Lock before it reaches storage.
+function warnDuringSave(event: BeforeUnloadEvent) {
+  event.preventDefault();
+  event.returnValue = true;
+}
+let pendingWrites = 0;
+let syncing = false;
+function refresh() {
+  const state = useProjectStore.getState();
+  if (!state.hydrated || state.storageError || pendingWrites) return;
+  try {
+    const projects = restore(localStorage.getItem(key));
+    if (serialize(projects) === serialize(state.projects)) return;
+    // Don't swap the record underneath an open editor, proposal or preview.
+    const current = activeProject(state);
+    const remote = projects.find((p) => p.id === current?.id);
+    if (
+      current &&
+      window.location.pathname.startsWith("/project/") &&
+      !sameRecord(current, remote)
+    ) {
+      useProjectStore.setState({ conflict: true, storageError: true });
+      return;
+    }
+    syncing = true;
+    useProjectStore.setState({ projects });
+  } catch {
+    useProjectStore.setState({ storageError: true });
+  } finally {
+    syncing = false;
+  }
+}
+export function listenForChanges() {
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === key || event.key === null) refresh();
+  };
+  window.addEventListener("storage", onStorage);
+  window.addEventListener("pageshow", refresh);
+  return () => {
+    window.removeEventListener("storage", onStorage);
+    window.removeEventListener("pageshow", refresh);
+  };
+}
+
 useProjectStore.subscribe((s, prev) => {
-  if (prev.hydrated && s.projects !== prev.projects && !s.storageError) {
+  if (
+    syncing ||
+    !prev.hydrated ||
+    s.projects === prev.projects ||
+    s.storageError
+  )
+    return;
+  if (!pendingWrites++ && typeof window !== "undefined")
+    window.addEventListener("beforeunload", warnDuringSave);
+  useProjectStore.setState({ saving: true });
+  async function persist() {
     try {
-      localStorage.setItem(key, serialize(s.projects));
+      await navigator.locks.request(key, () => {
+        if (useProjectStore.getState().storageError) return;
+        const merged = mergeChanges(
+          restore(localStorage.getItem(key)),
+          prev.projects,
+          s.projects,
+        );
+        if (!merged) {
+          useProjectStore.setState({ storageError: true, conflict: true });
+          return;
+        }
+        localStorage.setItem(key, serialize(merged));
+      });
     } catch {
       useProjectStore.setState({ storageError: true });
+    } finally {
+      if (!--pendingWrites) {
+        if (typeof window !== "undefined")
+          window.removeEventListener("beforeunload", warnDuringSave);
+        useProjectStore.setState({ saving: false });
+        refresh();
+      }
     }
   }
+  void persist();
 });

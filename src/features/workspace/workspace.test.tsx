@@ -337,3 +337,63 @@ it("exports readable IDs, exact evidence and the original request", () => {
   expect(output).toContain("Q-01 · " + q.requirementId);
   expect(output).not.toContain(q.id);
 });
+
+it("keeps an explicitly reconciled objective in the printed and copied brief", () => {
+  open();
+  const s = useProjectStore.getState();
+  act(() => {
+    s.updateObjective("Reviewer summary");
+    s.updateRequirement("R-02", "Browse by author");
+  });
+  expect(brief(current())).not.toContain("Reviewer summary");
+  click("Keep my edited objective");
+  expect(brief(current())).toContain("Reviewer summary");
+  expect(document.querySelector(".print")?.textContent).toContain(
+    "Reviewer summary",
+  );
+  act(() => s.updateRequirement("R-02", "Browse by title"));
+  click("Use current scope as objective");
+  expect(brief(current())).not.toContain("Reviewer summary");
+  expect(brief(current())).toContain("Browse by title");
+});
+it("syncs only a derived checklist title, preserving checks and independent edits", () => {
+  open();
+  const s = useProjectStore.getState();
+  const item = current().deliverables.find((d) => d.id === "D-02")!;
+  act(() => {
+    s.addDeliverable({ ...item, id: "manual", origin: "reviewer" });
+    s.addDeliverable({
+      ...item,
+      id: "multi",
+      relatedRequirementIds: ["R-01", "R-02"],
+    });
+    s.toggleDeliverable(item.id);
+    s.updateRequirement("R-02", "Browse by author");
+  });
+  expect(brief(current())).toContain("[x] Browse by author");
+  expect(document.querySelector(".print")?.textContent).toContain(
+    "[x] Browse by author",
+  );
+  expect(
+    current()
+      .deliverables.slice(-2)
+      .map((d) => d.title),
+  ).toEqual([item.title, item.title]);
+  act(() => {
+    s.updateDeliverable(item.id, "Custom checklist");
+    s.updateRequirement("R-02", "Custom checklist");
+    s.updateRequirement("R-02", "New title");
+    s.excludeRequirement("R-02", "Out");
+    s.restoreRequirement("R-02");
+  });
+  expect(brief(current())).toContain("[x] Custom checklist");
+});
+it("prevents a rename draft overwriting a more recent project name", () => {
+  open();
+  click("Edit Project title");
+  change("Project title", "Older draft");
+  act(() => useProjectStore.getState().updateProjectTitle("Other tab"));
+  expect(screen.getByDisplayValue("Older draft")).toBeTruthy();
+  expect(screen.getByText("Save").hasAttribute("disabled")).toBe(true);
+  expect(current().title).toBe("Other tab");
+});
