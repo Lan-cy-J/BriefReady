@@ -5,7 +5,7 @@ The provider sends instructions and client data in separate messages. One [stric
 
 Open items with verbatim quotes become unclear. Missing items use null and occurrence zero. Other occurrences start at one and map to locate's zero-based argument. Project validation checks exact slices, IDs and links. The store calculates readiness via existing selectors. Exact quotes cannot guarantee that a paraphrase or classification is correct. Review the draft.
 
-The SDK has automatic retries disabled. Each attempt allows 4,096 completion tokens. Both attempts and any delay share a single 1–60 second deadline (default 25 seconds). One additional attempt covers either invalid extraction or transient connectivity, 408 or 5xx with a short retry delay. Rate limits, timeouts and access errors return immediately. Long inputs may exhaust the output budget. Choose a model supporting strict JSON schema.
+The SDK has automatic retries disabled. Up to three calls, including fallback and any same-model repair or retry, share one 1–60 second deadline (default 25 seconds). Each call allows 4,096 completion tokens. Only temporary availability failures and model-specific rate limits permit switching. See the [model policy](../../../docs/DEPLOYMENT.md#groq-model-selection-and-diagnostics) for configuration, cooldowns and safe metrics.
 
 Explicit direct answers remain local. Contextual review uses submitClarification and the same bounded provider loop. Exact options bypass inference. The model supplies interpretation, focused follow-ups, risks, assumptions, proposed deliverable titles and indexed conflicts. Application code resolves references and builds the proposal. No inference writes scope. See [Phase 1B handoff](../../../docs/PHASE_1B_HANDOFF.md).
 
