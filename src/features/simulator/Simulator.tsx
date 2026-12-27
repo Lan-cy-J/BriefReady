@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { checkpointKey } from "./connected/checkpoint";
+import { ProjectFlow } from "./connected/ProjectFlow";
 import { Connected } from "./connected/Connected";
 import { Prototype } from "./components/Prototype";
 import { ImpactComparison } from "./components/ImpactComparison";
@@ -57,7 +58,8 @@ function Review({
   onClose,
   onApprove,
 }: SimulatorProps) {
-  const [connected, setConnected] = useState(false);
+  const [mode, setMode] = useState<"single" | "project" | "sample">("single");
+  const connected = mode !== "single";
   const submitted = useRef(false);
   const a = s.alternatives.find((x) => x.id === alternativeId);
   const valid = s.alternatives.filter(validPath);
@@ -101,7 +103,21 @@ function Review({
       }}
     >
       <DialogContent className={styles.dialog}>
-        {connected ? (
+        {mode === "project" ? (
+          <ProjectFlow
+            key={project?.revision}
+            project={project}
+            simulation={s}
+            alternativeId={alternativeId}
+            exit={() => setMode("single")}
+            sample={() => setMode("sample")}
+            review={(id) => {
+              onSelect(id);
+              setMode("single");
+              setReviewing(true);
+            }}
+          />
+        ) : connected ? (
           <Connected
             checkpoint={
               project?.simulations.includes(s)
@@ -116,7 +132,7 @@ function Review({
                   ? "member"
                   : "fitness"
             }
-            exit={() => setConnected(false)}
+            exit={() => setMode("single")}
           />
         ) : (
           <>
@@ -139,7 +155,7 @@ function Review({
                 <button
                   type="button"
                   className={styles.connectedEntry}
-                  onClick={() => setConnected(true)}
+                  onClick={() => setMode("project")}
                   aria-label="Explore connected workflows"
                   aria-describedby="journey-hint"
                 >
@@ -147,15 +163,8 @@ function Review({
                   <span>
                     <strong>Explore connected workflows</strong>
                     <small id="journey-hint">
-                      {!unique ||
-                      !valid.length ||
-                      s.simulationType === "enquiry" ||
-                      s.simulationType === "content_management"
-                        ? "No matching connected workflow yet. Try a separate sample without changing your brief."
-                        : s.simulationType === "booking" ||
-                            s.simulationType === "payment"
-                          ? "Try both sides of a request. See when a rejection needs a refund."
-                          : "Try an example as both the person making a request and the person reviewing it."}
+                      Try project choices and see how they affect readiness and
+                      scope.
                     </small>
                   </span>
                   <ArrowRight size={20} />

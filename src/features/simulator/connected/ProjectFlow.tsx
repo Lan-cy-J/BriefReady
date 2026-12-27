@@ -1,0 +1,293 @@
+import { useState, useLayoutEffect, useRef, useMemo } from "react";
+import { ArrowLeft, GitBranch } from "lucide-react";
+import type { Project, Simulation } from "@/shared/contracts";
+import { includedDeliverables } from "@/shared/store";
+import { Button } from "@/components/ui/button";
+import { DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { ImpactComparison } from "../components/ImpactComparison";
+import { Prototype } from "../components/Prototype";
+import {
+  partner,
+  plan,
+  preview,
+  selectOption,
+  workflow,
+  type Picked,
+} from "./projectPlan";
+import { ProjectRun } from "./ProjectRun";
+import c from "./project.module.css";
+import base from "./connected.module.css";
+
+function Choice({
+  pick: { flow, option },
+  change,
+}: {
+  pick: Picked;
+  change: (id: string) => void;
+}) {
+  return (
+    <label>
+      {flow.requirement.title}
+      <select
+        aria-label={flow.requirement.title}
+        value={option.id}
+        onChange={(e) => change(e.target.value)}
+      >
+        {flow.options.map((a) => (
+          <option key={a.id} value={a.id}>
+            {a.title}
+            {flow.current === a.id ? " · current" : ""}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+function Items({ label, items }: { label: string; items: string[] }) {
+  return items.length ? (
+    <div>
+      <b>{label}</b>
+      <ul>
+        {items.map((x, i) => (
+          <li key={i}>{x}</li>
+        ))}
+      </ul>
+    </div>
+  ) : null;
+}
+function Impact({ p, pick: { flow, option } }: { p: Project; pick: Picked }) {
+  const result = useMemo(() => preview(p, option), [p, option]);
+  const { question, requirement } = flow;
+  const existing = includedDeliverables(p)
+    .filter((d) => d.relatedRequirementIds.includes(requirement.id))
+    .map((d) => d.title);
+  const depends = [
+    ...new Set(
+      [...question.dependencies, ...requirement.dependencies]
+        .map(
+          (d) =>
+            p.simulations
+              .find((s) => s.questionId === d.questionId)
+              ?.alternatives.find((a) => a.id === d.alternativeId)?.title,
+        )
+        .filter((x): x is string => !!x),
+    ),
+  ];
+  const follow = p.questions.filter(
+    (q) =>
+      q.dependencies.some(
+        (d) => d.alternativeId === option.id && d.questionId === question.id,
+      ) &&
+      p.requirements.some(
+        (r) => r.id === q.requirementId && r.status !== "excluded",
+      ),
+  );
+  return (
+    <section className={c.impact}>
+      <div className={c.meta}>
+        {requirement.id} · {requirement.status}
+      </div>
+      <h3>{option.title}</h3>
+      <p>{question.question}</p>
+      {question.answer && <p>Current answer · {question.answer}</p>}
+      {!result ? (
+        <p role="alert">
+          Impact unavailable. Reopen the question to refresh the preview.
+        </p>
+      ) : (
+        <>
+          <div className={c.numbers} role="status">
+            <div>
+              Readiness
+              <strong>
+                {result.current.score}% → {result.projected.score}%
+              </strong>
+            </div>
+            <div>
+              Critical blockers
+              <strong>
+                {result.current.criticalBlockers.length} →{" "}
+                {result.projected.criticalBlockers.length}
+              </strong>
+            </div>
+          </div>
+          <Items label="Already in scope" items={existing} />
+          <Items
+            label="Add to scope"
+            items={result.addedDeliverables.map((d) => d.title)}
+          />
+          <Items
+            label="Remove from scope"
+            items={result.removedDeliverables.map((d) => d.title)}
+          />
+          {!result.addedDeliverables.length &&
+            !result.removedDeliverables.length && (
+              <p>No deliverable changes.</p>
+            )}
+          <Items
+            label="Dependencies"
+            items={[...new Set([...depends, ...result.dependencies])]}
+          />
+          <Items label="New questions" items={result.newQuestions} />
+          <Items
+            label="Linked questions"
+            items={follow
+              .filter((q) => !result.newQuestions.includes(q.question))
+              .map((q) => q.question + (q.answer ? " — " + q.answer : ""))}
+          />
+          <details>
+            <summary>Why readiness changes</summary>
+            <ImpactComparison
+              columns={[{ option, impact: result }]}
+              selected={option}
+              standalone={false}
+            />
+          </details>
+        </>
+      )}
+    </section>
+  );
+}
+
+type Props = {
+  project?: Project;
+  simulation: Simulation;
+  alternativeId: string;
+  exit: () => void;
+  sample: () => void;
+  review: (id: string) => void;
+};
+export function ProjectFlow({
+  project: p,
+  simulation: s,
+  alternativeId,
+  exit,
+  sample,
+  review,
+}: Props) {
+  const [id, choose] = useState(alternativeId);
+  const [linked, link] = useState(false);
+  const [other, chooseOther] = useState<string>();
+  const [before, timing] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => heading.current?.focus({ preventScroll: true }), []);
+  const flow = p && workflow(p, s);
+  const pair = p && flow && partner(p, flow);
+  const main = flow && { flow, option: selectOption(flow, id) };
+  const extra =
+    pair && linked
+      ? { flow: pair, option: selectOption(pair, other) }
+      : undefined;
+  const picks = main ? [main, ...(extra ? [extra] : [])] : [];
+  const route = plan(picks, before);
+  const hasPair =
+    s.simulationType === "payment" || s.simulationType === "booking";
+  return (
+    <div className={base.root}>
+      <header>
+        <div className={base.kicker}>
+          <GitBranch size={16} />
+          {p && flow
+            ? (p.analysisMode === "live" ? "Live brief" : "Example brief") +
+              " · Revision " +
+              p.revision
+            : "Project preview"}
+        </div>
+        <DialogTitle tabIndex={-1} ref={heading}>
+          {flow ? p?.title : "Workflow unavailable"}
+        </DialogTitle>
+        <DialogDescription>
+          {flow
+            ? "Try your project choices with sample actions. Your brief stays unchanged."
+            : "Reopen an active workflow or try a separate example."}
+        </DialogDescription>
+      </header>
+      <div className={base.panel}>
+        {p && main && (
+          <div className={c.grid}>
+            <div className={c.left}>
+              <Choice pick={main} change={choose} />
+              {pair ? (
+                <label className={c.link}>
+                  <input
+                    type="checkbox"
+                    checked={linked}
+                    onChange={(e) => link(e.target.checked)}
+                  />
+                  Try together with {pair.requirement.title}
+                </label>
+              ) : (
+                hasPair && (
+                  <p className={c.hint}>
+                    No matching{" "}
+                    {s.simulationType === "payment" ? "booking" : "payment"}{" "}
+                    workflow in this brief. Preview this choice on its own.
+                  </p>
+                )
+              )}
+              {extra && <Choice pick={extra} change={chooseOther} />}
+              {route?.canChooseTiming && (
+                <label>
+                  Proposed payment timing
+                  <select
+                    value={before ? "before" : "after"}
+                    onChange={(e) => timing(e.target.value === "before")}
+                  >
+                    <option value="after">After staff approval</option>
+                    <option value="before">Before staff approval</option>
+                  </select>
+                </label>
+              )}
+              {route?.conflict ? (
+                <p className={c.warning} role="alert">
+                  Instant booking confirms immediately, but this payment option
+                  needs staff approval. Choose reviewed booking, a different
+                  payment option or unlink the workflows.
+                </p>
+              ) : route ? (
+                <ProjectRun
+                  key={JSON.stringify([
+                    p.revision,
+                    ...picks.map((x) => x.option.id),
+                    route.before,
+                  ])}
+                  plan={route}
+                />
+              ) : (
+                <Prototype
+                  alternative={main.option}
+                  context={s.projectContext}
+                />
+              )}
+            </div>
+            <aside className={c.side} aria-label="Project impact">
+              {extra && (
+                <p className={c.hint}>
+                  Each projection starts from the same brief. These are separate
+                  estimates for each decision.
+                </p>
+              )}
+              {picks.map((pick) => (
+                <Impact key={pick.option.id} p={p} pick={pick} />
+              ))}
+            </aside>
+          </div>
+        )}
+      </div>
+      <footer>
+        <Button variant="ghost" onClick={exit}>
+          <ArrowLeft />
+          Single workflow
+        </Button>
+        <Button variant="ghost" onClick={sample}>
+          Try sample scenarios
+        </Button>
+        {main && !extra && (
+          <Button variant="outline" onClick={() => review(main.option.id)}>
+            Review this choice
+          </Button>
+        )}
+      </footer>
+    </div>
+  );
+}

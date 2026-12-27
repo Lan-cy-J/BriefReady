@@ -33,7 +33,7 @@ function open() {
     onClose: vi.fn(),
   };
   render(<Simulator {...props} />);
-  click("Explore connected workflows");
+  click("Explore connected workflows", "Try sample scenarios");
   return props;
 }
 function click(...names: string[]) {
@@ -75,7 +75,7 @@ it("keeps a paid rejection, reason and refund consistent across both roles and r
   expect(props.onSelect).not.toHaveBeenCalled();
   click("Single workflow");
   shows("Choose a class");
-  click("Explore connected workflows");
+  click("Explore connected workflows", "Try sample scenarios");
   shows("Draft");
   fireEvent.keyDown(document, { key: "Escape" });
   expect(props.onClose).toHaveBeenCalledTimes(1);
@@ -138,13 +138,13 @@ it("resumes a paid request on remount without approving or replaying payment", (
   click("10:30", "Continue to payment", "Pay with demo card");
   cleanup();
   render(<Simulator {...props} />);
-  click("Explore connected workflows");
+  click("Explore connected workflows", "Try sample scenarios");
   shows("Check class capacity");
   shows("Paid");
   click("Restart");
   cleanup();
   render(<Simulator {...props} />);
-  click("Explore connected workflows");
+  click("Explore connected workflows", "Try sample scenarios");
   shows("Draft");
   expect(props.onApprove).not.toHaveBeenCalled();
 }, 20000);

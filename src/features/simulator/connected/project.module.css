@@ -1,0 +1,155 @@
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 24px;
+  overflow-wrap: anywhere;
+}
+.left,
+.side,
+.run,
+.impact {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  min-width: 0;
+}
+.left > *,
+.side > * {
+  min-width: 0;
+}
+.grid p,
+.grid li {
+  font-size: 14px;
+  color: #485148;
+  line-height: 1.45;
+}
+.grid .hint {
+  font-size: 13px;
+  color: #515a53;
+}
+.grid .link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  min-height: 44px;
+}
+.link input {
+  width: 18px;
+  height: 18px;
+  accent-color: #274b92;
+  flex: none;
+}
+.run {
+  border: 1px solid #d6dbd4;
+  border-radius: 12px;
+  padding: 18px;
+  background: #fafbf8;
+}
+.run ol {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  list-style: none;
+  padding: 0;
+}
+.run ol li {
+  font-size: 12px;
+}
+.run ol li:not(:last-child):after {
+  content: " →";
+  color: #68756e;
+}
+.run [aria-current] {
+  font-weight: 700;
+  color: #224995;
+}
+.meta {
+  font: 600 12px var(--mono);
+  color: #506257;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.actions,
+.numbers {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.actions button {
+  flex: 1;
+  min-width: 110px;
+  padding: 7px;
+}
+.side {
+  border-left: 1px solid var(--border);
+  padding-left: 22px;
+}
+.numbers {
+  padding: 12px;
+  background: #eef3ef;
+  border-radius: 8px;
+  color: #43524a;
+  font-size: 13px;
+}
+.numbers div {
+  flex: auto;
+}
+.numbers strong {
+  display: block;
+  font-size: 19px;
+  color: #1b4234;
+}
+.impact {
+  font-size: 14px;
+  gap: 9px;
+}
+.impact + .impact {
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+.impact ul {
+  padding-left: 18px;
+  list-style: disc;
+}
+.impact summary {
+  cursor: pointer;
+  padding: 10px 0;
+  color: #274b92;
+  font-weight: 600;
+}
+.impact details {
+  min-width: 0;
+}
+.impact table {
+  table-layout: fixed;
+}
+.impact th:first-child {
+  width: 40%;
+}
+.impact thead th {
+  position: static;
+}
+.grid .warning {
+  padding: 14px;
+  background: #fff4df;
+  color: #714014;
+  border-radius: 8px;
+}
+@media (max-width: 720px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .side {
+    border-top: 1px solid var(--border);
+    border-left: 0;
+    padding: 14px 0;
+  }
+  .run {
+    padding: 12px;
+  }
+  .grid select {
+    max-width: 100%;
+  }
+}

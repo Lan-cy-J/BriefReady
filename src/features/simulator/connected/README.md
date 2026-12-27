@@ -20,10 +20,20 @@ Open the local address printed by Next.js. This path uses built-in examples and 
 1. Select **Fitness booking app** and **Analyse request**.
 2. Open **Questions**, choose **Booking rules**, then **Explore visually**.
 3. Choose **Explore connected workflows** above the single workflow options.
-4. Choose a time, continue, and pay with the demo card. Switch to Trainer. Reject because the class is full. Start and complete the refund, then view the result as Customer.
+4. Choose **Try sample scenarios**. Choose a time, continue, and pay with the demo card. Switch to Trainer. Reject because the class is full. Start and complete the refund, then view the result as Customer.
 5. Try the other outcome and accept. The booking is confirmed with the payment retained.
 6. Open **Review demo scope** and select **Refunds are unavailable**. Saving is blocked. **Review conflict** moves focus to the rule so you can change it. Restart with payment after approval. Repeat the rejection and check that no charge or refund is needed.
 7. Change **Scenario** to Bakery order or Membership for stock and access examples. Changing scenario or payment timing restarts the journey.
+
+## Project preview
+
+**Explore connected workflows** opens the active brief first. Select an alternative to see projected readiness, the blocker count, checklist changes, dependencies and follow-up questions. Expand **Why readiness changes** for details. **Review this choice** hands a single option to the existing comparison. Only its explicit approval changes the brief.
+
+When both booking and payment are active and unambiguous, select **Try together**. These are proposed connections. Try reviewed booking and integrated checkout, then switch payment timing and compare rejection outcomes. Instant booking with approval-dependent payment is flagged for clarification. A project with only one family uses its own options. Other workflow families use the existing screen renderer. Separate sample scenarios are always labelled.
+
+ProjectFlow.tsx reads the canonical project. projectPlan.ts checks active IDs and maps screen types to a proposed sequence. ProjectRun.tsx runs local example actions. The project preview resets on exit or revision changes. Only the separate sample mode resumes after refresh. Each impact uses the shared previewWorkflowImpact against the same revision. Combined scoring and approval require a shared transition. No project text is sent to an external service by this view.
+
+ProjectFlow.test.tsx exercises real store actions, a synthetic dual-workflow project marked live, changed deliverables and invalid references. It does not call Groq.
 
 ## Design and boundaries
 
