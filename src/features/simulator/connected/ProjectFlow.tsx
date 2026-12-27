@@ -1,3 +1,4 @@
+import { ClientFeedback } from "./ClientFeedback";
 import { useState, useLayoutEffect, useRef, useMemo } from "react";
 import { ArrowLeft, GitBranch } from "lucide-react";
 import type { Project, Simulation } from "@/shared/contracts";
@@ -261,6 +262,11 @@ export function ProjectFlow({
               )}
             </div>
             <aside className={c.side} aria-label="Project impact">
+              <ClientFeedback
+                projectId={p.id}
+                revision={p.revision}
+                picks={picks}
+              />
               {extra && (
                 <p className={c.hint}>
                   Each projection starts from the same brief. These are separate

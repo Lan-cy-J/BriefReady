@@ -153,3 +153,50 @@
     max-width: 100%;
   }
 }
+.feedback {
+  border-block: 1px solid var(--border);
+  min-width: 0;
+}
+.feedback > button {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 0 7px;
+  color: #244680;
+}
+.feedback > button svg:last-child {
+  margin-left: auto;
+}
+.feedback > button[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.responses,
+.reply {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.responses {
+  padding: 5px 6px 12px;
+}
+.responses > button {
+  justify-self: start;
+  padding: 0 6px;
+}
+.reply {
+  border-block-start: 1px solid var(--border);
+  padding-top: 10px;
+}
+.reply blockquote {
+  padding: 10px;
+  background: #f2f5f1;
+  border-radius: 7px;
+  font-size: 14px;
+  white-space: pre-wrap;
+}
+.reply small {
+  color: #505950;
+}
+.reply p[role="status"] {
+  font-weight: 600;
+  color: #274467;
+}

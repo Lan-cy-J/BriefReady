@@ -68,3 +68,11 @@ Connected.test.tsx covers paid rejection, refund and replay, failure and retry, 
 ## Remaining team integration
 
 Expose a direct entry in the workspace, supply verified links between real project decisions, and use a shared preview for combined effects. Route explicit approval through the project revision and client review history. Test with live projects and conflicting revisions before describing these as shipped capabilities.
+
+## Client feedback in the project preview
+
+From the browser that created the review link, open Questions → Explore visually → Explore connected workflows → Client feedback. Select the shared version and refresh after the client responds. The panel reads the existing review API only on demand. It never creates a share, casts a vote or edits the project. It shows the latest item vote and answers to the main or option-linked questions. Names are self-reported.
+
+The workspace owns the browser link index and the review API owns the snapshot. The adapter reads the existing owner entry for the project and issues a same-origin read. It keeps credentials out of rendered controls and sends no project body. A current decision requires an active share, matching revision, approved requirement, answered question, matching saved alternative and matching shared text. Older versions, revoked links and requirement-only votes cannot confirm a preview. Separate links at the same revision remain separate.
+
+ClientFeedback.test.tsx uses the review POST handler with in-memory storage and synthetic reviews. The workspace suite tests the storage layer separately. For a local check, use synthetic data, share a revision, respond in the client view and refresh feedback. Changing an option should never transfer a vote. To support replay on the client page, coordinate an optional client-safe workflow description in the snapshot and a renderer entry point with the workspace owner. Never pass the raw project or owner key to the client.
