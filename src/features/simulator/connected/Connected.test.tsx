@@ -6,7 +6,15 @@ import { activeProject, useProjectStore } from "@/shared/store";
 import { Simulator } from "../Simulator";
 import { checkpointKey, record, restore } from "./checkpoint";
 import { policies } from "./policies";
-import { move, start, status } from "./journey";
+import {
+  move,
+  start,
+  status,
+  path,
+  scenarios,
+  type Journey,
+  type Scenario,
+} from "./journey";
 afterEach(() => {
   cleanup();
   sessionStorage.clear();
@@ -154,10 +162,12 @@ it.each(["before", "after", "none"] as const)(
       policies[timing].conflict,
     );
     expect(
-      screen
-        .getByRole("button", { name: "Resolve conflict" })
-        .hasAttribute("disabled"),
-    ).toBe(true);
+      screen.queryByRole("button", { name: "Save demo choice" }),
+    ).toBeNull();
+    click("Review conflict");
+    expect(document.activeElement).toBe(
+      screen.getByLabelText(policies[timing].rule),
+    );
     if (timing === "none") {
       click("Remove constraint", "Save demo choice");
       shows("Choice saved");
@@ -210,3 +220,81 @@ it("keeps the demo usable when tab storage is disabled", () => {
     spy.mockRestore();
   }
 }, 20000);
+it("can finish every supported branch from either role, including failed payments and refunds", () => {
+  const actions = [
+    "request",
+    "paid",
+    "fail",
+    "accept",
+    "reject",
+    "refund",
+    "complete",
+  ] as const;
+  let routes = 0;
+  function walk(s: Journey, depth: number) {
+    expect(depth).toBeLessThan(9);
+    const { index, labels } = path(s);
+    expect(index).toBeGreaterThanOrEqual(0);
+    expect(index).toBeLessThan(labels.length);
+    const next: Journey[] = [];
+    for (const role of ["staff", "customer"] as const) {
+      const state = { ...s, role };
+      for (const action of actions) {
+        const result = move(state, action);
+        if (result === state) continue;
+        expect(move(result, action)).toBe(result);
+        next.push(result);
+      }
+    }
+    if (next.length === 0) {
+      expect(
+        s.stage === "confirmed" ||
+          s.stage === "refunded" ||
+          (s.stage === "rejected" && s.timing !== "before"),
+      ).toBe(true);
+      expect(index).toBe(labels.length - 1);
+      routes++;
+    }
+    for (const n of next) walk(n, depth + 1);
+  }
+  for (const scenario of Object.keys(scenarios) as Scenario[]) {
+    const config = scenarios[scenario];
+    for (const timing of scenario === "member"
+      ? (["none"] as const)
+      : (["before", "after"] as const))
+      for (const choice of config.options)
+        for (const reason of config.reasons)
+          walk({ ...start(scenario, timing), choice, reason }, 0);
+  }
+  expect(routes).toBe(92);
+});
+it("guides a role switch during payment and recovers through the customer controls", () => {
+  open();
+  click("Trainer");
+  shows("No request yet");
+  click("Switch to Customer", "Continue to payment", "Trainer");
+  shows("Waiting for payment");
+  click(
+    "Switch to Customer",
+    "Simulate failure",
+    "Retry payment",
+    "Switch to Trainer",
+    "Reject request",
+    "Start refund",
+    "Customer",
+  );
+  shows("Refund processing");
+  click(
+    "Switch to Trainer",
+    "Complete refund",
+    "Try the other outcome",
+    "Accept request",
+    "Review demo scope",
+    "Save demo choice",
+  );
+  expect(
+    screen
+      .getByRole("button", { name: "Choice saved" })
+      .hasAttribute("disabled"),
+  ).toBe(true);
+}, 30000);

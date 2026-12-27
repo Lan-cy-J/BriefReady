@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { checkRule, policies } from "./policies";
 import { Button } from "@/components/ui/button";
 import { Check, CircleHelp, ListChecks, Link2 } from "lucide-react";
@@ -19,6 +20,7 @@ export function Scope({
   save: () => void;
   changeTiming: () => void;
 }) {
+  const constraint = useRef<HTMLInputElement>(null);
   const config = scenarios[s.scenario];
   const policy = policies[s.timing];
 
@@ -95,6 +97,7 @@ export function Scope({
         </h4>
         <label>
           <input
+            ref={constraint}
             type="checkbox"
             checked={!!rule}
             onChange={(e) => setRule(e.target.checked ? policy.rule : "")}
@@ -108,7 +111,13 @@ export function Scope({
               {conflict}
             </p>
             <div className={c.actions}>
-              <Button variant="outline" onClick={() => setRule("")}>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setRule("");
+                  constraint.current?.focus();
+                }}
+              >
                 Remove constraint
               </Button>
               {!member && (
@@ -171,14 +180,16 @@ export function Scope({
                   ")"
                 : "This choice clears when you exit or refresh."}
         </div>
-        <Button disabled={active || !!conflict} onClick={save}>
-          <Check />
-          {conflict
-            ? "Resolve conflict"
-            : active
-              ? "Choice saved"
-              : "Save demo choice"}
-        </Button>
+        {conflict ? (
+          <Button variant="outline" onClick={() => constraint.current?.focus()}>
+            Review conflict
+          </Button>
+        ) : (
+          <Button disabled={active} onClick={save}>
+            <Check />
+            {active ? "Choice saved" : "Save demo choice"}
+          </Button>
+        )}
       </div>
     </div>
   );

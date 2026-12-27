@@ -39,7 +39,7 @@
   font: 600 12px var(--mono);
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: var(--blue);
+  color: #58635a;
 }
 .panel {
   padding: 16px 24px 20px;
@@ -80,7 +80,7 @@
   margin-top: 5px;
   font: 500 15px var(--sans);
   background: var(--paper);
-  border: 1px solid #92988d;
+  border: 1px solid #c3c9c1;
   color: var(--ink);
   border-radius: 6px;
   padding: 8px;
@@ -126,8 +126,28 @@
   color: var(--blue);
   font-weight: 700;
 }
-.track li[aria-current] span,
-.actions button[aria-pressed="true"] {
+.content fieldset .actions {
+  border: 1px solid #cbd0ca;
+  border-radius: 9px;
+  padding: 3px;
+  gap: 3px;
+  background: #f5f6f3;
+}
+.content fieldset .actions button {
+  color: #4c544e;
+  border: 1px solid transparent;
+  background: transparent;
+}
+.content fieldset .actions button:hover {
+  background: #e9ece7;
+}
+.content fieldset .actions button[aria-pressed="true"] {
+  background: white;
+  color: var(--ink);
+  border-color: #b6bfb6;
+  box-shadow: 0 1px 3px #16231b11;
+}
+.track li[aria-current] span {
   color: white;
   background: var(--blue);
   border-color: var(--blue);
@@ -144,25 +164,26 @@
   gap: 24px;
 }
 .scene {
-  border: 1px solid #bccbee;
+  border: 1px solid #d6dbd4;
   border-radius: 10px;
   overflow: hidden;
   align-self: start;
 }
 .roles {
-  background: #eaf0ff;
-  padding: 5px;
-  gap: 4px;
-  border-bottom: 1px solid #ccd7f1;
+  background: #f7f7f4;
+  padding: 0 14px;
+  gap: 14px;
+  border-bottom: 1px solid var(--border);
 }
 .roles button {
-  color: #374362;
+  border-radius: 0;
+  color: #62665f;
+  border: 0;
+  border-bottom: 2px solid transparent;
 }
 .roles button[aria-pressed="true"] {
-  background: var(--paper);
-  border-color: #a3b6ea;
-  color: #153eaf;
-  box-shadow: 0 1px 2px #214fdc12;
+  color: var(--ink);
+  border-bottom-color: #303e37;
 }
 .content {
   padding: 16px 20px 20px;
@@ -178,8 +199,8 @@
   height: 48px;
   display: grid;
   place-items: center;
-  color: #1742ba;
-  background: #e9efff;
+  color: #72552a;
+  background: #f5eedf;
   border-radius: 10px;
   flex: none;
 }
@@ -212,9 +233,10 @@
 .wide {
   width: 100%;
 }
-.actions .reject {
-  color: #a23612;
-  border-color: #cf937e;
+.actions .secondary {
+  border-color: #c8ccc5;
+  color: #303732;
+  background: white;
 }
 .summary {
   padding: 4px 0;
@@ -234,22 +256,16 @@
   text-align: right;
   font-weight: 650;
 }
-.summary dd[data-good="true"] {
-  color: var(--green);
-}
-.summary dd[data-warn="true"] {
-  color: var(--amber);
-}
 .insight {
   align-items: start;
-  background: #f1f4fc;
+  background: #f5f5f1;
   border-radius: 6px;
   padding: 12px;
   margin: 10px 0;
 }
 .insight svg,
 .scope svg {
-  color: var(--blue);
+  color: #57645a;
   width: 18px;
   flex: none;
 }
@@ -262,10 +278,7 @@
   justify-content: space-between;
   flex-wrap: wrap;
 }
-.root footer button:last-child {
-  border-color: var(--blue);
-  color: #193ea9;
-}
+
 .scope table {
   width: 100%;
   table-layout: fixed;
@@ -280,8 +293,8 @@
   vertical-align: top;
 }
 .scope [data-active="true"] {
-  background: #eaf0ff;
-  color: #183882;
+  background: #eef3ef;
+  color: #214936;
 }
 .scope caption {
   text-align: left;
@@ -431,62 +444,32 @@
   box-shadow: 0 0 0 4px #e5edff;
 }
 .scene {
-  box-shadow: 0 4px 14px #18358609;
+  box-shadow: 0 4px 14px #30383308;
 }
 .summary dl div {
   padding: 6px 0;
   align-items: center;
 }
 .summary dd {
-  font-size: 13px;
-  background: #f2f2ee;
-  border-radius: 16px;
-  padding: 3px 10px;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
-.summary dd[data-good="true"] {
-  background: #e4f5eb;
-  color: #14563a;
-}
-.summary dd[data-warn="true"] {
-  background: #fff0d8;
-  color: #82420d;
+.summary dt {
+  color: #626860;
 }
 .fork {
-  display: grid;
-  gap: 8px;
-  grid-template-columns: 1fr 1fr;
-}
-.fork > div {
-  border: 1px solid #bcd9cc;
-  border-radius: 8px;
-  padding: 9px;
-  background: #f3faf6;
-  color: #17583d;
-  font-size: 14px;
-}
-.fork > div:last-child {
-  border-color: #efd3b6;
-  background: #fff8ee;
-  color: #90421a;
-}
-.fork svg {
-  display: inline;
-  margin-right: 5px;
-  vertical-align: middle;
+  padding: 8px 0;
+  line-height: 1.7;
 }
 .fork span {
-  display: block;
-  font-size: 13px;
-  margin-top: 2px;
-}
-.fork [data-current="true"] {
-  box-shadow: inset 0 0 0 1px currentColor;
+  color: #686e67;
 }
 .rule {
-  border: 1px solid #bfcff1;
+  border: 1px solid #d0d6cc;
   border-radius: 10px;
   padding: 10px 14px;
-  background: #f4f7ff;
+  background: #f5f6f2;
   margin: 16px 0;
 }
 .rule h4 {
@@ -518,10 +501,7 @@
 .rule button {
   flex: auto;
 }
-.root footer button.primary:last-child {
-  background: var(--blue);
-  color: white;
-}
+
 @media (max-width: 720px) {
   .root .track {
     margin: 12px 0;
@@ -549,7 +529,7 @@
 }
 @media (max-width: 360px) {
   .actions button {
-    min-width: 62px;
+    min-width: 60px;
     padding-inline: 4px;
   }
   .track li {
@@ -584,13 +564,78 @@
   .root footer {
     padding-block: 7px;
   }
-  .roles {
-    padding: 3px;
-  }
+
   .summary dl div {
     padding: 4px 0;
   }
   .insight {
     padding: 9px;
+  }
+}
+.root .content h3:focus {
+  outline: none;
+}
+.root .content h3:focus-visible {
+  text-decoration: underline;
+  text-decoration-color: #a6b7ac;
+  text-underline-offset: 5px;
+}
+.root button:global(.ghost) {
+  color: #444f47;
+}
+.root button:global(.primary) {
+  background: #274b92;
+  color: white;
+}
+.root button:global(.primary):hover {
+  background: #193973;
+}
+.root .roles button[aria-pressed="true"] {
+  color: #1d2a20;
+  background: transparent;
+}
+.root button:global(.ghost):hover {
+  background: #f0f2ee;
+}
+.root footer button:global(.ghost):last-child {
+  color: #244680;
+  border-color: transparent;
+}
+.root .roles button {
+  padding-inline: 5px;
+}
+.root select {
+  cursor: pointer;
+}
+.root .tools label,
+.content legend {
+  color: #515b53;
+  font-size: 13px;
+}
+.root .ticket {
+  border-bottom: 1px solid var(--border);
+}
+@media (max-width: 440px) {
+  .root .actions:not(:has(.secondary, [aria-pressed])) button {
+    flex-basis: 100%;
+  }
+
+  .root .roles {
+    gap: 4px;
+    padding-inline: 5px;
+  }
+  .content fieldset .actions button {
+    padding-inline: 3px;
+    gap: 3px;
+    min-width: 0;
+  }
+  .root .roles button {
+    font-size: 14px;
+  }
+  .content fieldset .actions button svg {
+    width: 13px;
+  }
+  .root .actions button {
+    font-size: 14px;
   }
 }

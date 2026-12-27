@@ -22,7 +22,7 @@ Open the local address printed by Next.js. This path uses built-in examples and 
 3. Choose **Explore connected workflows** above the single workflow options.
 4. Choose a time, continue, and pay with the demo card. Switch to Trainer. Reject because the class is full. Start and complete the refund, then view the result as Customer.
 5. Try the other outcome and accept. The booking is confirmed with the payment retained.
-6. Open **Review demo scope** and select **Refunds are unavailable**. Saving is blocked. Restart with payment after approval. Repeat the rejection and check that no charge or refund is needed.
+6. Open **Review demo scope** and select **Refunds are unavailable**. Saving is blocked. **Review conflict** moves focus to the rule so you can change it. Restart with payment after approval. Repeat the rejection and check that no charge or refund is needed.
 7. Change **Scenario** to Bakery order or Membership for stock and access examples. Changing scenario or payment timing restarts the journey.
 
 ## Design and boundaries
@@ -44,16 +44,16 @@ npm test -- --maxWorkers=2 --testTimeout=60000 --teardownTimeout=30000
 npm run build
 ```
 
-Connected.test.tsx covers paid rejection, refund and replay, failure and retry, approval before payment, bakery and membership paths, invalid events, remount, storage failure, project isolation and conflict resolution. Check the following in a browser as well.
+Connected.test.tsx covers paid rejection, refund and replay, failure and retry, approval before payment, bakery and membership paths, invalid events, remount, storage failure, project isolation and conflict resolution. The transition test walks 92 combinations of scenarios, choices, reasons and outcomes, including failed-payment retries. It checks that every reachable step has a valid place on the timeline and that repeating an event cannot advance twice. Check the following in a browser as well.
 
-| Action | Expected result |
-| --- | --- |
-| Refresh after payment and reopen the same demo | Staff review resumes without a second charge |
-| Change payment timing | A new draft uses the new step order |
+| Action                                               | Expected result                                           |
+| ---------------------------------------------------- | --------------------------------------------------------- |
+| Refresh after payment and reopen the same demo       | Staff review resumes without a second charge              |
+| Change payment timing                                | A new draft uses the new step order                       |
 | Close scope and reopen it with a constraint selected | The conflict remains until resolved or the policy changes |
-| Try the other outcome | Returns to the review decision with the earlier selection |
-| Use a narrow phone screen or keyboard | Controls remain reachable and the table wraps |
-| Close the connected demo | The project brief and readiness remain unchanged |
+| Try the other outcome                                | Returns to the review decision with the earlier selection |
+| Use a narrow phone screen or keyboard                | Controls remain reachable and the table wraps             |
+| Close the connected demo                             | The project brief and readiness remain unchanged          |
 
 ## Remaining team integration
 

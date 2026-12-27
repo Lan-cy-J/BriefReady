@@ -85,31 +85,34 @@ export function Connected({
     (!staff && s.stage === "review") ||
     (!staff && declined && !finished) ||
     (staff && (pay || s.stage === "choose"));
-  const title = pay
-    ? s.stage === "failed"
-      ? "Payment failed"
-      : accepted
-        ? "Approved · Payment due"
-        : "Complete payment"
-    : s.stage === "choose"
-      ? staff
-        ? "No request yet"
-        : member
-          ? "Choose your access"
-          : "Choose a time"
-      : s.stage === "review"
-        ? staff
-          ? config.check
-          : "Waiting for " + config.staff.toLowerCase()
-        : s.stage === "confirmed"
-          ? config.success
-          : s.stage === "refunded"
-            ? "Refund completed"
-            : s.stage === "refunding"
-              ? "Refund processing"
-              : member
-                ? "Application declined"
-                : config.subject + " cancelled";
+  const title =
+    pay && staff
+      ? "Waiting for payment"
+      : pay
+        ? s.stage === "failed"
+          ? "Payment failed"
+          : accepted
+            ? "Approved · Payment due"
+            : "Complete payment"
+        : s.stage === "choose"
+          ? staff
+            ? "No request yet"
+            : member
+              ? "Choose your access"
+              : "Choose a time"
+          : s.stage === "review"
+            ? staff
+              ? config.check
+              : "Waiting for " + config.staff.toLowerCase()
+            : s.stage === "confirmed"
+              ? config.success
+              : s.stage === "refunded"
+                ? "Refund completed"
+                : s.stage === "refunding"
+                  ? "Refund processing"
+                  : member
+                    ? "Application declined"
+                    : config.subject + " cancelled";
   function otherOutcome() {
     if (member)
       return s.stage === "confirmed"
@@ -125,35 +128,37 @@ export function Connected({
   }
   const Icon = member ? IdCard : s.scenario === "bakery" ? CakeSlice : Sunrise;
   const details =
-    s.stage === "choose"
-      ? staff
-        ? "The request will appear here when it is ready for review."
-        : ""
-      : s.stage === "review"
+    pay && staff
+      ? "Switch to the customer to finish payment or try a failed payment."
+      : s.stage === "choose"
         ? staff
-          ? "Review Alex’s request. Try either outcome to see what changes."
-          : "Alex’s request is in the queue. Switch roles to make the decision."
-        : pay
-          ? s.stage === "failed"
-            ? "No charge was made. Retry to continue."
-            : accepted
-              ? "The request was accepted. Payment is needed to confirm."
-              : "Payment comes first. A rejection will require a refund."
-          : s.stage === "confirmed"
-            ? member
-              ? "Alex can now sign in with the approved access level."
-              : "Payment retained. Alex’s " +
-                config.subject.toLowerCase() +
-                " is confirmed."
-            : s.stage === "refunded"
-              ? "The payment has been returned to Alex’s demo card."
-              : s.stage === "refunding"
-                ? "The refund was initiated. The money has not returned yet."
-                : member
-                  ? "Access stays locked."
-                  : s.timing === "before"
-                    ? "Payment was collected. Staff must issue a refund."
-                    : "No money was collected. No refund is needed.";
+          ? "The request will appear here when it is ready for review."
+          : ""
+        : s.stage === "review"
+          ? staff
+            ? "Review Alex’s request. Try either outcome to see what changes."
+            : "Alex’s request is in the queue. Switch roles to make the decision."
+          : pay
+            ? s.stage === "failed"
+              ? "No charge was made. Retry to continue."
+              : accepted
+                ? "The request was accepted. Payment is needed to confirm."
+                : "Payment comes first. A rejection will require a refund."
+            : s.stage === "confirmed"
+              ? member
+                ? "Alex can now sign in with the approved access level."
+                : "Payment retained. Alex’s " +
+                  config.subject.toLowerCase() +
+                  " is confirmed."
+              : s.stage === "refunded"
+                ? "The payment has been returned to Alex’s demo card."
+                : s.stage === "refunding"
+                  ? "The refund was initiated. The money has not returned yet."
+                  : member
+                    ? "Access stays locked."
+                    : s.timing === "before"
+                      ? "Payment was collected. Staff must issue a refund."
+                      : "No money was collected. No refund is needed.";
   function edit(patch: Partial<Journey>) {
     setHistory([...history.slice(0, -1), { ...s, ...patch }]);
   }
@@ -164,20 +169,34 @@ export function Connected({
       setHistory([...history, next]);
     }
   }
-  function switchRole(role: Role) {
+  const actionTitle = useRef<HTMLHeadingElement>(null);
+  function switchRole(role: Role, handoff = false) {
     edit({ role });
+    if (handoff) actionTitle.current?.focus({ preventScroll: true });
   }
   function restart() {
+    setRule("");
     setResume(undefined);
     setHistory([start(s.scenario, s.timing)]);
   }
   function retryOutcome() {
+    setResume(undefined);
     const i = history.findIndex((h) => h.stage === "review");
     if (i >= 0)
       setHistory([...history.slice(0, i), { ...history[i], role: "staff" }]);
   }
   useLayoutEffect(() => {
     if (panel.current) panel.current.scrollTop = 0;
+    if (!review && s.stage !== "choose" && actionTitle.current) {
+      actionTitle.current.focus({ preventScroll: true });
+      if (
+        panel.current &&
+        actionTitle.current.getBoundingClientRect().bottom >
+          panel.current.getBoundingClientRect().bottom - 120
+      )
+        actionTitle.current.scrollIntoView?.({ block: "center" });
+      return;
+    }
     heading.current?.focus({ preventScroll: true });
   }, [review, s.scenario, s.stage, s.timing]);
   const stateRows = member
@@ -334,7 +353,9 @@ export function Connected({
                       </small>
                     </div>
                   </div>
-                  <h3 aria-live="polite">{title}</h3>
+                  <h3 tabIndex={-1} ref={actionTitle} aria-live="polite">
+                    {title}
+                  </h3>
                   {details && <p>{details}</p>}
                   {declined && (
                     <p>
@@ -344,7 +365,9 @@ export function Connected({
                   {waiting ? (
                     <Button
                       className={c.wide}
-                      onClick={() => switchRole(staff ? "customer" : "staff")}
+                      onClick={() =>
+                        switchRole(staff ? "customer" : "staff", true)
+                      }
                     >
                       Switch to {opposite}
                       <ArrowRight />
@@ -354,12 +377,12 @@ export function Connected({
                       {staff && (
                         <Button
                           variant="outline"
-                          onClick={() => switchRole("customer")}
+                          onClick={() => switchRole("customer", true)}
                         >
                           View as {config.customer}
                         </Button>
                       )}
-                      <Button onClick={retryOutcome}>
+                      <Button variant="ghost" onClick={retryOutcome}>
                         Try the other outcome
                         <GitBranch />
                       </Button>
@@ -392,7 +415,7 @@ export function Connected({
                   ) : pay ? (
                     <div className={c.actions}>
                       <Button
-                        variant="outline"
+                        variant="ghost"
                         onClick={() => run("fail")}
                         disabled={s.stage === "failed"}
                       >
@@ -421,7 +444,7 @@ export function Connected({
                       <div className={c.actions}>
                         <Button
                           variant="outline"
-                          className={c.reject}
+                          className={c.secondary}
                           onClick={() => run("reject")}
                         >
                           Reject request
@@ -453,62 +476,42 @@ export function Connected({
                   {stateRows.map(([label, value]) => (
                     <div key={label}>
                       <dt>{label}</dt>
-                      <dd
-                        data-good={[
-                          "Confirmed",
-                          "Accepted",
-                          "Paid",
-                          "Completed",
-                          "Granted",
-                          "Returned",
-                        ].includes(value)}
-                        data-warn={[
-                          "Rejected",
-                          "Failed",
-                          "Required",
-                          "Cancelled",
-                          "Processing",
-                          "Pending",
-                        ].includes(value)}
-                      >
-                        {value}
-                      </dd>
+                      <dd>{value}</dd>
                     </div>
                   ))}
                 </dl>
-                {!finished && (
-                  <div
-                    className={c.fork}
-                    aria-label="Possible outcomes"
-                    role="group"
-                  >
-                    <div data-current={accepted}>
-                      <Check size={16} />
-                      <strong>Accept</strong>
-                      <span>{policies[s.timing].approve}</span>
-                    </div>
-                    <div data-current={declined}>
-                      <GitBranch size={16} />
-                      <strong>Reject</strong>
-                      <span>{policies[s.timing].reject}</span>
+                {s.stage === "review" && (
+                  <div className={c.fork}>
+                    <b>What each decision means</b>
+                    <p>
+                      If accepted <span> · </span>
+                      {policies[s.timing].approve.toLowerCase()}
+                    </p>
+                    <p>
+                      If rejected <span> · </span>
+                      {policies[s.timing].reject.toLowerCase()}
+                    </p>
+                  </div>
+                )}
+                {s.stage !== "review" && (
+                  <div className={c.insight}>
+                    {finished ? (
+                      <CircleCheck />
+                    ) : waiting ? (
+                      <Clock3 />
+                    ) : (
+                      <ShieldCheck />
+                    )}
+                    <div>
+                      <b>{finished ? "What if?" : "Decision to clarify"}</b>
+                      <p>
+                        {finished
+                          ? otherOutcome()
+                          : policies[s.timing].question}
+                      </p>
                     </div>
                   </div>
                 )}
-                <div className={c.insight}>
-                  {finished ? (
-                    <CircleCheck />
-                  ) : waiting ? (
-                    <Clock3 />
-                  ) : (
-                    <ShieldCheck />
-                  )}
-                  <div>
-                    <b>{finished ? "What if?" : "Decision to clarify"}</b>
-                    <p>
-                      {finished ? otherOutcome() : policies[s.timing].question}
-                    </p>
-                  </div>
-                </div>
                 {history.length > 1 && (
                   <Button
                     variant="ghost"
@@ -542,8 +545,7 @@ export function Connected({
         </Button>
         {!review && (
           <Button
-            variant="outline"
-            className={finished ? c.primary : undefined}
+            variant={finished ? "default" : "ghost"}
             onClick={() => setReview(true)}
           >
             Review demo scope
