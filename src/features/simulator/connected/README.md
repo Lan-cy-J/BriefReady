@@ -1,0 +1,60 @@
+# Connected workflows
+
+BriefReady lets a freelancer and a client try both sides of one request before choosing a policy. For example, if a trainer rejects a paid class, the customer needs a refund. Moving payment after approval avoids that refund but introduces a new decision about how long to hold the place.
+
+## Run the examples
+
+Use Node.js 24 and npm 11. In PowerShell, start with a checkout of the branch containing this folder. After merge, skip the git switch step and use main.
+
+```powershell
+git clone https://github.com/anadhikag/BriefReady.git
+Set-Location BriefReady
+git switch feature/connected-simulator
+npm install
+$env:AI_MODE = "mock"
+npm run dev
+```
+
+Open the local address printed by Next.js. This path uses built-in examples and needs no provider key. If testing a local-only branch, start in that checkout at the npm install step.
+
+1. Select **Fitness booking app** and **Analyse request**.
+2. Open **Questions**, choose **Booking rules**, then **Explore visually**.
+3. Choose **Explore connected workflows** above the single workflow options.
+4. Choose a time, continue, and pay with the demo card. Switch to Trainer. Reject because the class is full. Start and complete the refund, then view the result as Customer.
+5. Try the other outcome and accept. The booking is confirmed with the payment retained.
+6. Open **Review demo scope** and select **Refunds are unavailable**. Saving is blocked. Restart with payment after approval. Repeat the rejection and check that no charge or refund is needed.
+7. Change **Scenario** to Bakery order or Membership for stock and access examples. Changing scenario or payment timing restarts the journey.
+
+## Design and boundaries
+
+- Simulator.tsx hosts both experiences. A project with no matching connected example can still use a labelled sample when the single simulator is available. The workspace owns whether that simulator is offered.
+- journey.ts defines the sample catalog, allowed events, progress map and derived status. Controls and transitions check the actor and current step. Invalid and repeated events leave the journey unchanged.
+- Connected.tsx tracks a local sequence for undo and replay. Scope.tsx and policies.ts explain dependencies, questions and deliverables. Each policy tests one explicit example constraint. These checks do not analyse arbitrary client text.
+- checkpoint.ts records only fixed sample selections and completed steps under a versioned project and simulation key in sessionStorage. On refresh, reopen the same question and connected demo in the same tab. Valid steps replay to the next actor. The workspace and dialog are not automatically reopened. Restart or Single workflow clears the run. Corrupt or unavailable storage cannot block a new run. Constraints and saved demo choices are temporary.
+- No real payments, messages, approvals or project changes occur. Existing single workflow callbacks remain separate. The connected demo never adds readiness percentages together.
+
+## Verification
+
+Run from the repository root.
+
+```sh
+npm run lint
+npm run typecheck
+npm test -- --maxWorkers=2 --testTimeout=60000 --teardownTimeout=30000
+npm run build
+```
+
+Connected.test.tsx covers paid rejection, refund and replay, failure and retry, approval before payment, bakery and membership paths, invalid events, remount, storage failure, project isolation and conflict resolution. Check the following in a browser as well.
+
+| Action | Expected result |
+| --- | --- |
+| Refresh after payment and reopen the same demo | Staff review resumes without a second charge |
+| Change payment timing | A new draft uses the new step order |
+| Close scope and reopen it with a constraint selected | The conflict remains until resolved or the policy changes |
+| Try the other outcome | Returns to the review decision with the earlier selection |
+| Use a narrow phone screen or keyboard | Controls remain reachable and the table wraps |
+| Close the connected demo | The project brief and readiness remain unchanged |
+
+## Remaining team integration
+
+Expose a direct entry in the workspace, supply verified links between real project decisions, and use a shared preview for combined effects. Route explicit approval through the project revision and client review history. Test with live projects and conflicting revisions before describing these as shipped capabilities.

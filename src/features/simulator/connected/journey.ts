@@ -88,7 +88,7 @@ export function move(s: Journey, event: Event): Journey {
     if (s.stage === "choose" && event === "request")
       return next(s.timing === "before" ? "pay" : "review");
     if (s.stage === "pay" || s.stage === "failed") {
-      if (event === "fail") return next("failed");
+      if (event === "fail" && s.stage !== "failed") return next("failed");
       if (event === "paid")
         return next(s.timing === "before" ? "review" : "confirmed");
     }
@@ -175,7 +175,9 @@ export function path(s: Journey) {
     refunded: "Returned",
   };
   return {
-    labels: steps.map((step) => labels[step]),
+    labels: steps.map((step) =>
+      step === "pay" && s.stage === "failed" ? labels.failed : labels[step],
+    ),
     index: steps.indexOf(s.stage === "failed" ? "pay" : s.stage),
   };
 }

@@ -4,9 +4,12 @@ import { it, expect, afterEach, vi } from "vitest";
 import { fitness } from "@/shared/fixtures/fitness";
 import { activeProject, useProjectStore } from "@/shared/store";
 import { Simulator } from "../Simulator";
+import { checkpointKey, record, restore } from "./checkpoint";
+import { policies } from "./policies";
 import { move, start, status } from "./journey";
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
   useProjectStore.setState(useProjectStore.getInitialState());
 });
 function open() {
@@ -22,7 +25,7 @@ function open() {
     onClose: vi.fn(),
   };
   render(<Simulator {...props} />);
-  click("Connected demo");
+  click("Explore connected workflows");
   return props;
 }
 function click(...names: string[]) {
@@ -64,7 +67,7 @@ it("keeps a paid rejection, reason and refund consistent across both roles and r
   expect(props.onSelect).not.toHaveBeenCalled();
   click("Single workflow");
   shows("Choose a class");
-  click("Connected demo");
+  click("Explore connected workflows");
   shows("Draft");
   fireEvent.keyDown(document, { key: "Escape" });
   expect(props.onClose).toHaveBeenCalledTimes(1);
@@ -122,3 +125,88 @@ it("rejects invalid and repeated transitions", () => {
   expect(move(returned, "refund")).toBe(returned);
   expect(status(returned).refund).toBe("Completed");
 });
+it("resumes a paid request on remount without approving or replaying payment", () => {
+  const props = open();
+  click("10:30", "Continue to payment", "Pay with demo card");
+  cleanup();
+  render(<Simulator {...props} />);
+  click("Explore connected workflows");
+  shows("Check class capacity");
+  shows("Paid");
+  click("Restart");
+  cleanup();
+  render(<Simulator {...props} />);
+  click("Explore connected workflows");
+  shows("Draft");
+  expect(props.onApprove).not.toHaveBeenCalled();
+}, 20000);
+
+it.each(["before", "after", "none"] as const)(
+  "blocks a conflicting %s policy and allows resolution",
+  (timing) => {
+    const props = open();
+    if (timing === "none") choose("Scenario", "member");
+    if (timing === "after") choose("Payment timing", "after");
+    click("Review demo scope");
+    fireEvent.click(screen.getByLabelText(policies[timing].rule));
+    click("Back to demo", "Review demo scope");
+    expect(screen.getByRole("alert").textContent).toContain(
+      policies[timing].conflict,
+    );
+    expect(
+      screen
+        .getByRole("button", { name: "Resolve conflict" })
+        .hasAttribute("disabled"),
+    ).toBe(true);
+    if (timing === "none") {
+      click("Remove constraint", "Save demo choice");
+      shows("Choice saved");
+    } else {
+      click(
+        "Restart with payment " +
+          (timing === "before" ? "after" : "before") +
+          " approval",
+      );
+      shows(timing === "before" ? "Request a place" : "Continue to payment");
+    }
+    expect(props.onApprove).not.toHaveBeenCalled();
+  },
+  20000,
+);
+
+it("rejects corrupt, impossible and foreign example progress", () => {
+  const key = checkpointKey("a", "x");
+  const draft = start("fitness");
+  const pay = move(draft, "request");
+  const failed = move(pay, "fail");
+  expect(move(failed, "fail")).toBe(failed);
+  record(key, [draft, pay, failed]);
+  expect(restore(key)?.at(-1)?.stage).toBe("failed");
+  expect(restore(checkpointKey("b", "x"))).toBeUndefined();
+  expect(restore(checkpointKey("a", "y"))).toBeUndefined();
+  const data = JSON.parse(sessionStorage.getItem(key)!);
+  for (const raw of [
+    "{",
+    "null",
+    JSON.stringify({ ...data, scenario: "constructor" }),
+    JSON.stringify({ ...data, choice: "other" }),
+    JSON.stringify({ ...data, steps: ["confirmed"] }),
+    JSON.stringify({ ...data, steps: ["pay", "failed", "failed"] }),
+  ]) {
+    sessionStorage.setItem(key, raw);
+    expect(restore(key)).toBeUndefined();
+  }
+});
+it("keeps the demo usable when tab storage is disabled", () => {
+  const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new Error("blocked");
+  });
+  try {
+    open();
+    click("Continue to payment", "Pay with demo card");
+    shows("Paid");
+    expect(screen.getByText(/Tab storage is unavailable/)).toBeTruthy();
+  } finally {
+    spy.mockRestore();
+  }
+}, 20000);

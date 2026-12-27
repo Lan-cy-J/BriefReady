@@ -1,3 +1,5 @@
+import { restore, record } from "./checkpoint";
+import { policies } from "./policies";
 import { useState, useRef, useLayoutEffect } from "react";
 import {
   ArrowLeft,
@@ -33,12 +35,28 @@ import c from "./connected.module.css";
 
 export function Connected({
   initial,
+  checkpoint,
   exit,
 }: {
   initial: Scenario;
+  checkpoint?: string;
   exit: () => void;
 }) {
-  const [history, setHistory] = useState(() => [start(initial)]);
+  const [resume, setResume] = useState(() =>
+    checkpoint ? restore(checkpoint) : undefined,
+  );
+  const [history, updateHistory] = useState(() => resume ?? [start(initial)]);
+  const [volatile, setVolatile] = useState(false);
+  const [rule, setRule] = useState("");
+  function setHistory(next: Journey[]) {
+    if (
+      next[0].scenario !== history[0].scenario ||
+      next[0].timing !== history[0].timing
+    )
+      setRule("");
+    updateHistory(next);
+    if (checkpoint) setVolatile(!record(checkpoint, next));
+  }
   const s = history[history.length - 1],
     config = scenarios[s.scenario];
   const [review, setReview] = useState(false);
@@ -141,12 +159,16 @@ export function Connected({
   }
   function run(event: Parameters<typeof move>[1]) {
     const next = move(s, event);
-    if (next !== s) setHistory([...history, next]);
+    if (next !== s) {
+      setResume(undefined);
+      setHistory([...history, next]);
+    }
   }
   function switchRole(role: Role) {
     edit({ role });
   }
   function restart() {
+    setResume(undefined);
     setHistory([start(s.scenario, s.timing)]);
   }
   function retryOutcome() {
@@ -157,7 +179,7 @@ export function Connected({
   useLayoutEffect(() => {
     if (panel.current) panel.current.scrollTop = 0;
     heading.current?.focus({ preventScroll: true });
-  }, [review, s.scenario, s.stage]);
+  }, [review, s.scenario, s.stage, s.timing]);
   const stateRows = member
     ? [
         [config.subject, approval],
@@ -174,7 +196,10 @@ export function Connected({
       <header>
         <div className={c.kicker}>
           <GitBranch size={16} />
-          Connected demo
+          Connected demo ·{" "}
+          {review
+            ? "Scope review"
+            : "Step " + (index + 1) + " of " + labels.length}
         </div>
         <DialogTitle tabIndex={-1} ref={heading}>
           {review ? "What would we need to build?" : config.name}
@@ -182,22 +207,55 @@ export function Connected({
         <DialogDescription>
           {review
             ? "Illustrative scope only. Your brief and readiness stay unchanged."
-            : "Try both sides of one request. All actions stay in this demo."}
+            : finished
+              ? "Try the other outcome or review what this workflow would require."
+              : member
+                ? "Apply as Alex, then switch to Admin to decide who gets access."
+                : "Act as Alex and the " +
+                  config.staff.toLowerCase() +
+                  (s.timing === "before"
+                    ? ". Try a rejection to see who returns the payment."
+                    : ". See how approval changes when Alex pays.")}
         </DialogDescription>
       </header>
       <div className={c.panel} ref={panel}>
         {review ? (
-          <Scope journey={s} saved={saved} save={() => setSaved(s)} />
+          <Scope
+            journey={s}
+            rule={rule}
+            setRule={setRule}
+            changeTiming={() => {
+              setResume(undefined);
+              setHistory([
+                start(s.scenario, s.timing === "before" ? "after" : "before"),
+              ]);
+              setReview(false);
+            }}
+            saved={saved}
+            save={() => setSaved(s)}
+          />
         ) : (
           <>
+            {volatile ? (
+              <p role="status">
+                Tab storage is unavailable. Refreshing will reset this example.
+              </p>
+            ) : (
+              resume && (
+                <p className={c.resume} role="status">
+                  Resumed your example in this tab. Restart to clear it.
+                </p>
+              )
+            )}
             <div className={c.tools}>
               <label>
                 Scenario
                 <select
                   value={s.scenario}
-                  onChange={(e) =>
-                    setHistory([start(e.target.value as Scenario)])
-                  }
+                  onChange={(e) => {
+                    setResume(undefined);
+                    setHistory([start(e.target.value as Scenario)]);
+                  }}
                 >
                   {(Object.keys(scenarios) as Scenario[]).map((id) => (
                     <option key={id} value={id}>
@@ -211,14 +269,15 @@ export function Connected({
                   Payment timing
                   <select
                     value={s.timing}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      setResume(undefined);
                       setHistory([
                         start(
                           s.scenario,
                           e.target.value === "before" ? "before" : "after",
                         ),
-                      ])
-                    }
+                      ]);
+                    }}
                   >
                     <option value="before">Pay before approval</option>
                     <option value="after">Pay after approval</option>
@@ -417,6 +476,24 @@ export function Connected({
                     </div>
                   ))}
                 </dl>
+                {!finished && (
+                  <div
+                    className={c.fork}
+                    aria-label="Possible outcomes"
+                    role="group"
+                  >
+                    <div data-current={accepted}>
+                      <Check size={16} />
+                      <strong>Accept</strong>
+                      <span>{policies[s.timing].approve}</span>
+                    </div>
+                    <div data-current={declined}>
+                      <GitBranch size={16} />
+                      <strong>Reject</strong>
+                      <span>{policies[s.timing].reject}</span>
+                    </div>
+                  </div>
+                )}
                 <div className={c.insight}>
                   {finished ? (
                     <CircleCheck />
@@ -428,20 +505,17 @@ export function Connected({
                   <div>
                     <b>{finished ? "What if?" : "Decision to clarify"}</b>
                     <p>
-                      {finished
-                        ? otherOutcome()
-                        : member
-                          ? "Who can grant access, and what happens after rejection?"
-                          : s.timing === "before"
-                            ? "If the request is rejected, who starts the refund?"
-                            : "How long should staff hold the spot while waiting for payment?"}
+                      {finished ? otherOutcome() : policies[s.timing].question}
                     </p>
                   </div>
                 </div>
                 {history.length > 1 && (
                   <Button
                     variant="ghost"
-                    onClick={() => setHistory(history.slice(0, -1))}
+                    onClick={() => {
+                      setResume(undefined);
+                      setHistory(history.slice(0, -1));
+                    }}
                   >
                     <ArrowLeft />
                     Undo last step
@@ -455,13 +529,23 @@ export function Connected({
       <footer>
         <Button
           variant="ghost"
-          onClick={() => (review ? setReview(false) : exit())}
+          onClick={() => {
+            if (review) setReview(false);
+            else {
+              if (checkpoint) record(checkpoint, []);
+              exit();
+            }
+          }}
         >
           <ArrowLeft />
           {review ? "Back to demo" : "Single workflow"}
         </Button>
         {!review && (
-          <Button variant="outline" onClick={() => setReview(true)}>
+          <Button
+            variant="outline"
+            className={finished ? c.primary : undefined}
+            onClick={() => setReview(true)}
+          >
             Review demo scope
             <ArrowRight />
           </Button>

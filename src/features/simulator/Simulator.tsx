@@ -17,6 +17,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { checkpointKey } from "./connected/checkpoint";
 import { Connected } from "./connected/Connected";
 import { Prototype } from "./components/Prototype";
 import { ImpactComparison } from "./components/ImpactComparison";
@@ -36,9 +37,11 @@ export interface SimulatorProps {
   onApprove: () => void;
 }
 export function Simulator(props: SimulatorProps) {
+  const projectId = useProjectStore((state) => activeProject(state)?.id);
   return (
     <Review
       key={JSON.stringify([
+        projectId,
         props.simulation.id,
         props.simulation.projectContext,
         props.simulation.questionId,
@@ -100,10 +103,16 @@ function Review({
       <DialogContent className={styles.dialog}>
         {connected ? (
           <Connected
+            checkpoint={
+              project?.simulations.includes(s)
+                ? checkpointKey(project.id, s.id)
+                : undefined
+            }
             initial={
               s.simulationType === "payment"
                 ? "bakery"
-                : s.simulationType === "authentication"
+                : s.simulationType === "authentication" ||
+                    s.simulationType === "content_management"
                   ? "member"
                   : "fitness"
             }
@@ -127,6 +136,30 @@ function Review({
             </header>
             <div className={styles.panel} ref={panel}>
               <div hidden={review}>
+                <button
+                  type="button"
+                  className={styles.connectedEntry}
+                  onClick={() => setConnected(true)}
+                  aria-label="Explore connected workflows"
+                  aria-describedby="journey-hint"
+                >
+                  <GitBranch size={22} />
+                  <span>
+                    <strong>Explore connected workflows</strong>
+                    <small id="journey-hint">
+                      {!unique ||
+                      !valid.length ||
+                      s.simulationType === "enquiry" ||
+                      s.simulationType === "content_management"
+                        ? "No matching connected workflow yet. Try a separate sample without changing your brief."
+                        : s.simulationType === "booking" ||
+                            s.simulationType === "payment"
+                          ? "Try both sides of a request. See when a rejection needs a refund."
+                          : "Try an example as both the person making a request and the person reviewing it."}
+                    </small>
+                  </span>
+                  <ArrowRight size={20} />
+                </button>
                 <div className={styles.layout}>
                   <div
                     role="group"
@@ -223,10 +256,6 @@ function Review({
                 </>
               ) : (
                 <>
-                  <Button variant="outline" onClick={() => setConnected(true)}>
-                    <GitBranch />
-                    Connected demo
-                  </Button>
                   <Button variant="ghost" onClick={onClose}>
                     Cancel
                   </Button>

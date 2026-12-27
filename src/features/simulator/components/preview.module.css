@@ -388,3 +388,41 @@
     width: 23%;
   }
 }
+.connectedEntry {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+  width: 100%;
+  border-radius: 10px;
+  padding: 12px 16px;
+  margin-bottom: 18px;
+  color: #193ea9;
+  background: linear-gradient(110deg, #e8efff, #f0f7ff);
+  border: 1px solid #adc2f5;
+}
+.connectedEntry:hover {
+  border-color: var(--blue);
+  background: #e5eeff;
+}
+.connectedEntry span {
+  flex: 1;
+}
+.connectedEntry small {
+  display: block;
+  color: #3a4965;
+  font: 400 14px/1.4 var(--sans);
+  margin-top: 2px;
+}
+.connectedEntry svg {
+  flex: none;
+}
+@media (max-width: 480px) {
+  .connectedEntry {
+    padding: 10px;
+    gap: 8px;
+  }
+  .connectedEntry svg:first-child {
+    display: none;
+  }
+}
