@@ -1,4 +1,5 @@
 "use client";
+import { ShareReview } from "./review/Review";
 import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -107,6 +108,7 @@ export function Workspace({ id }: { id: string }) {
         >
           <Printer />
         </Button>
+        <ShareReview project={p} />
         <Button onClick={() => copy(brief(p))}>
           <Copy />
           Copy brief
