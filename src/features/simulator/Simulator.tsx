@@ -5,6 +5,7 @@ import {
   Circle,
   CircleCheck,
   Columns2,
+  GitBranch,
   Check,
 } from "lucide-react";
 import { useRef, useState, useLayoutEffect } from "react";
@@ -16,6 +17,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Connected } from "./connected/Connected";
 import { Prototype } from "./components/Prototype";
 import { ImpactComparison } from "./components/ImpactComparison";
 import {
@@ -52,6 +54,7 @@ function Review({
   onClose,
   onApprove,
 }: SimulatorProps) {
+  const [connected, setConnected] = useState(false);
   const submitted = useRef(false);
   const a = s.alternatives.find((x) => x.id === alternativeId);
   const valid = s.alternatives.filter(validPath);
@@ -74,13 +77,13 @@ function Review({
     !!project && !columns.some((c) => c.option === selected && c.impact);
   const title = useRef<HTMLHeadingElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  const previous = useRef(review);
+  const previous = useRef(review || connected);
   useLayoutEffect(() => {
-    if (previous.current === review) return;
-    previous.current = review;
+    if (previous.current === (review || connected)) return;
+    previous.current = review || connected;
     if (panel.current) panel.current.scrollTop = 0;
     title.current?.focus({ preventScroll: true });
-  }, [review]);
+  }, [review, connected]);
   const prompt =
     s.simulationType === "booking"
       ? "How should customers book?"
@@ -95,132 +98,152 @@ function Review({
       }}
     >
       <DialogContent className={styles.dialog}>
-        <header>
-          <div className="label blue">
-            {s.requirementId} /{" "}
-            {review ? "Review your choice" : "Interactive demo"}
-          </div>
-          <DialogTitle ref={title} tabIndex={-1}>
-            {review ? "What changes in the brief?" : prompt}
-          </DialogTitle>
-          <DialogDescription>
-            {review
-              ? "Compare the work involved. Only the selected option will be saved."
-              : "Choose an option and try it with sample details. Your brief stays unchanged."}
-          </DialogDescription>
-        </header>
-        <div className={styles.panel} ref={panel}>
-          <div hidden={review}>
-            <div className={styles.layout}>
-              <div
-                role="group"
-                aria-label="Workflow options"
-                className={styles.list}
-              >
-                {unique &&
-                  s.alternatives.map((x) => {
-                    const active = x === selected;
-                    const Icon = active ? CircleCheck : Circle;
-                    return (
-                      <button
-                        key={x.id}
-                        className={styles.option}
-                        disabled={!valid.includes(x)}
-                        aria-pressed={active}
-                        onClick={() => {
-                          if (!active) onSelect(x.id);
-                        }}
-                      >
-                        <Icon size={20} aria-hidden="true" />
-                        <span>
-                          <strong>{x.title}</strong>
-                          <span>
-                            {valid.includes(x)
-                              ? x.description
-                              : "Preview unavailable"}
-                          </span>
-                        </span>
-                      </button>
-                    );
-                  })}
-                {selected && (
-                  <div className={styles.hint} role="status">
-                    Previewing <strong>{selected.title}</strong>
-                  </div>
-                )}
+        {connected ? (
+          <Connected
+            initial={
+              s.simulationType === "payment"
+                ? "bakery"
+                : s.simulationType === "authentication"
+                  ? "member"
+                  : "fitness"
+            }
+            exit={() => setConnected(false)}
+          />
+        ) : (
+          <>
+            <header>
+              <div className="label blue">
+                {s.requirementId} /{" "}
+                {review ? "Review your choice" : "Interactive demo"}
               </div>
-              {selected ? (
-                <Prototype
-                  key={selected.id}
-                  alternative={selected}
-                  context={s.projectContext}
+              <DialogTitle ref={title} tabIndex={-1}>
+                {review ? "What changes in the brief?" : prompt}
+              </DialogTitle>
+              <DialogDescription>
+                {review
+                  ? "Compare the work involved. Only the selected option will be saved."
+                  : "Choose an option and try it with sample details. Your brief stays unchanged."}
+              </DialogDescription>
+            </header>
+            <div className={styles.panel} ref={panel}>
+              <div hidden={review}>
+                <div className={styles.layout}>
+                  <div
+                    role="group"
+                    aria-label="Workflow options"
+                    className={styles.list}
+                  >
+                    {unique &&
+                      s.alternatives.map((x) => {
+                        const active = x === selected;
+                        const Icon = active ? CircleCheck : Circle;
+                        return (
+                          <button
+                            key={x.id}
+                            className={styles.option}
+                            disabled={!valid.includes(x)}
+                            aria-pressed={active}
+                            onClick={() => {
+                              if (!active) onSelect(x.id);
+                            }}
+                          >
+                            <Icon size={20} aria-hidden="true" />
+                            <span>
+                              <strong>{x.title}</strong>
+                              <span>
+                                {valid.includes(x)
+                                  ? x.description
+                                  : "Preview unavailable"}
+                              </span>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    {selected && (
+                      <div className={styles.hint} role="status">
+                        Previewing <strong>{selected.title}</strong>
+                      </div>
+                    )}
+                  </div>
+                  {selected ? (
+                    <Prototype
+                      key={selected.id}
+                      alternative={selected}
+                      context={s.projectContext}
+                    />
+                  ) : (
+                    <p role="alert">
+                      Preview unavailable. Choose a different option or close
+                      this window.
+                    </p>
+                  )}
+                </div>
+              </div>
+              {review && selected && (
+                <ImpactComparison
+                  columns={columns}
+                  selected={selected}
+                  standalone={!project}
                 />
-              ) : (
-                <p role="alert">
-                  Preview unavailable. Choose a different option or close this
-                  window.
-                </p>
               )}
             </div>
-          </div>
-          {review && selected && (
-            <ImpactComparison
-              columns={columns}
-              selected={selected}
-              standalone={!project}
-            />
-          )}
-        </div>
-        <footer>
-          {review && selected ? (
-            <>
-              <div className={styles.decision}>
-                {unavailable ? (
-                  <span role="alert">
-                    Impact unavailable. Close and reopen the workflow from an
-                    active question.
-                  </span>
-                ) : (
-                  <>
-                    <strong>Approve “{selected.proposedDecision}”?</strong> This
-                    updates your brief, checklist and follow-up questions.
-                  </>
-                )}
-              </div>
-              <Button variant="ghost" onClick={() => setReviewing(false)}>
-                <ArrowLeft />
-                Back to preview
-              </Button>
-              <Button
-                disabled={unavailable}
-                onClick={() => {
-                  if (!unavailable && !submitted.current) {
-                    submitted.current = true;
-                    onApprove();
-                  }
-                }}
-              >
-                <Check />
-                Approve workflow
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button variant="ghost" onClick={onClose}>
-                Cancel
-              </Button>
-              <Button
-                variant="outline"
-                disabled={!selected}
-                onClick={() => setReviewing(true)}
-              >
-                <Columns2 />
-                {valid.length > 1 ? "Compare & review" : "Review changes"}
-                <ArrowRight />
-              </Button>
-            </>
-          )}
-        </footer>
+            <footer>
+              {review && selected ? (
+                <>
+                  <div className={styles.decision}>
+                    {unavailable ? (
+                      <span role="alert">
+                        Impact unavailable. Close and reopen the workflow from
+                        an active question.
+                      </span>
+                    ) : (
+                      <>
+                        <strong>Approve “{selected.proposedDecision}”?</strong>{" "}
+                        This updates your brief, checklist and follow-up
+                        questions.
+                      </>
+                    )}
+                  </div>
+                  <Button variant="ghost" onClick={() => setReviewing(false)}>
+                    <ArrowLeft />
+                    Back to preview
+                  </Button>
+                  <Button
+                    disabled={unavailable}
+                    onClick={() => {
+                      if (!unavailable && !submitted.current) {
+                        submitted.current = true;
+                        onApprove();
+                      }
+                    }}
+                  >
+                    <Check />
+                    Approve workflow
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button variant="outline" onClick={() => setConnected(true)}>
+                    <GitBranch />
+                    Connected demo
+                  </Button>
+                  <Button variant="ghost" onClick={onClose}>
+                    Cancel
+                  </Button>
+                  <Button
+                    variant="outline"
+                    disabled={!selected}
+                    onClick={() => setReviewing(true)}
+                  >
+                    <Columns2 />
+                    {valid.length > 1 ? "Compare & review" : "Review changes"}
+                    <ArrowRight />
+                  </Button>
+                </>
+              )}
+            </footer>
+          </>
+        )}
       </DialogContent>
     </Dialog>
   );
