@@ -59,6 +59,7 @@ function Review({
   onApprove,
 }: SimulatorProps) {
   const [mode, setMode] = useState<"single" | "project" | "sample">("single");
+  const [pickedHere, setPickedHere] = useState(false);
   const connected = mode !== "single";
   const submitted = useRef(false);
   const a = s.alternatives.find((x) => x.id === alternativeId);
@@ -105,13 +106,15 @@ function Review({
       <DialogContent className={styles.dialog}>
         {mode === "project" ? (
           <ProjectFlow
-            key={project?.revision}
+            key={JSON.stringify([project?.id, project?.revision, s.id])}
+            preferSaved={!pickedHere && alternativeId === s.alternatives[0]?.id}
             project={project}
             simulation={s}
             alternativeId={alternativeId}
             exit={() => setMode("single")}
             sample={() => setMode("sample")}
             review={(id) => {
+              setPickedHere(true);
               onSelect(id);
               setMode("single");
               setReviewing(true);
@@ -163,8 +166,10 @@ function Review({
                   <span>
                     <strong>Explore connected workflows</strong>
                     <small id="journey-hint">
-                      Try project choices and see how they affect readiness and
-                      scope.
+                      {s.simulationType === "booking" ||
+                      s.simulationType === "payment"
+                        ? "Try customer and staff actions, compare payment timing and see the scope impact."
+                        : "Preview this decision or try a booking and payment example."}
                     </small>
                   </span>
                   <ArrowRight size={20} />
@@ -186,6 +191,7 @@ function Review({
                             disabled={!valid.includes(x)}
                             aria-pressed={active}
                             onClick={() => {
+                              setPickedHere(true);
                               if (!active) onSelect(x.id);
                             }}
                           >

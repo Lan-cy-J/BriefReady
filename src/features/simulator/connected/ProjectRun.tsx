@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ArrowRight, Undo2 } from "lucide-react";
+import { ArrowRight, ClipboardCheck, Undo2, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { steps, type Plan } from "./projectPlan";
 import c from "./project.module.css";
@@ -27,9 +27,33 @@ export function ProjectRun({ plan: p }: { plan: Plan }) {
   const staff = ["review", "refund", "processing"].includes(step);
   const paid = path.slice(0, index).includes("payment");
   const reviewed = path.slice(0, index).includes("review");
+  const Role = staff ? ClipboardCheck : UserRound;
+  const payment = failed
+    ? "Failed · no charge"
+    : step === "refund"
+      ? "Refund due"
+      : step === "processing"
+        ? "Refund in progress"
+        : paid
+          ? rejected
+            ? "Refunded"
+            : "Paid"
+          : rejected
+            ? "No charge"
+            : "Unpaid";
+  const booking = rejected
+    ? "Cancelled"
+    : end
+      ? "Confirmed"
+      : step === "review"
+        ? "Awaiting review"
+        : reviewed
+          ? "Accepted"
+          : "Pending";
   function jump(next: Run) {
     set(next);
     title.current?.focus({ preventScroll: true });
+    title.current?.scrollIntoView?.({ block: "nearest" });
   }
   function next() {
     jump({ ...run, index: index + 1, failed: false });
@@ -44,9 +68,23 @@ export function ProjectRun({ plan: p }: { plan: Plan }) {
       : "no place is reserved";
   const accept = p.pay && !paid ? "Request payment" : "Confirm request";
   return (
-    <section className={c.run} aria-label="Project journey">
-      <div className={c.meta}>
-        {staff ? p.reviewer : "Customer"} · Step {index + 1} of {path.length}
+    <section
+      className={c.run}
+      aria-label="Project journey"
+      onClickCapture={(event) => {
+        if (event.detail > 1 && (event.target as Element).closest("button")) {
+          event.stopPropagation();
+        }
+      }}
+    >
+      <div className={c.runHeader}>
+        <span className={c.role} data-staff={staff}>
+          <Role size={16} aria-hidden="true" />
+          {staff ? p.reviewer : "Customer"}
+        </span>
+        <span className={c.meta}>
+          Step {index + 1} of {path.length}
+        </span>
       </div>
       <h3 aria-live="polite" ref={title} tabIndex={-1}>
         {failed ? "Payment failed" : names[step]}
@@ -55,6 +93,18 @@ export function ProjectRun({ plan: p }: { plan: Plan }) {
         {p.item}
         {index > 0 && p.booking ? " · " + slot : ""}
       </p>
+      <dl className={c.ledger} aria-live="polite" aria-atomic="true">
+        <div>
+          <dt>{p.booking ? "Booking" : "Order"}</dt>
+          <dd>{booking}</dd>
+        </div>
+        {p.pay && (
+          <div>
+            <dt>Payment</dt>
+            <dd>{payment}</dd>
+          </div>
+        )}
+      </dl>
       <ol aria-label="Proposed sequence">
         {path.map((label, i) => (
           <li key={label} aria-current={index === i ? "step" : undefined}>
@@ -73,6 +123,13 @@ export function ProjectRun({ plan: p }: { plan: Plan }) {
                 ))}
               </select>
             </label>
+          )}
+          {p.canChooseTiming && (
+            <p className={c.hint}>
+              {p.before
+                ? "Payment comes first. A rejected booking will need a refund."
+                : "Staff review comes first. A rejected booking won’t be charged."}
+            </p>
           )}
           <Button onClick={next}>
             {p.before

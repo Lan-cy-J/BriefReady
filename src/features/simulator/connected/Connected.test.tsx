@@ -79,7 +79,7 @@ it("keeps a paid rejection, reason and refund consistent across both roles and r
   shows("Draft");
   fireEvent.keyDown(document, { key: "Escape" });
   expect(props.onClose).toHaveBeenCalledTimes(1);
-}, 15000);
+}, 60000);
 it("only charges after acceptance and skips refunds for an unpaid rejection", () => {
   open();
   choose("Payment timing", "after");

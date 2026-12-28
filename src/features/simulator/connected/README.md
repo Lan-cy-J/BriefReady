@@ -75,4 +75,20 @@ From the browser that created the review link, open Questions → Explore visual
 
 The workspace owns the browser link index and the review API owns the snapshot. The adapter reads the existing owner entry for the project and issues a same-origin read. It keeps credentials out of rendered controls and sends no project body. A current decision requires an active share, matching revision, approved requirement, answered question, matching saved alternative and matching shared text. Older versions, revoked links and requirement-only votes cannot confirm a preview. Separate links at the same revision remain separate.
 
-ClientFeedback.test.tsx uses the review POST handler with in-memory storage and synthetic reviews. The workspace suite tests the storage layer separately. For a local check, use synthetic data, share a revision, respond in the client view and refresh feedback. Changing an option should never transfer a vote. To support replay on the client page, coordinate an optional client-safe workflow description in the snapshot and a renderer entry point with the workspace owner. Never pass the raw project or owner key to the client.
+ClientFeedback.test.tsx uses the review POST handler with in-memory storage and synthetic reviews. The workspace suite tests the storage layer separately. For a local check, use synthetic data, share a revision, respond in the client view and refresh feedback. Changing an option should never transfer a vote. When review snapshots include workflow IDs, approval matching also requires the same simulation, option, question, requirement and review item. Earlier snapshots use revision, saved choice and exact shared text. Never pass the raw project or owner key to the client.
+
+## Private review walkthrough
+
+Use a checkout containing the review replay changes from PR #13. For local development, leave both Supabase variables unset to use the development file store. Keep local review files and private URLs out of Git, logs and screenshots. Hosted reviews require the team’s database configuration.
+
+1. Use a brief with both booking and payment. Review a booking option requiring staff approval and a checkout option, then approve each separately. Use **Share brief** and create a new private link. Old links retain the snapshot they were created with.
+2. In the client view, scroll past open questions and expand **Preview selected workflows**. Only saved options with matching decisions and supported steps appear. The built-in fitness and bakery examples are separate. For a quick combined example without AI use **Try sample scenarios** instead.
+3. Leave **Try payment before staff review** off. Send for review and reject. Look for **No charge**. Turn it on, pay with the demo card and reject again. Start and complete the refund. Try the other outcome and accept.
+4. Check that the approval count has not changed. Use a demo name on a disposable test link to approve a decision separately under **Scope & decisions**. In the original browser refresh **Client feedback** on the saved option. Try another option and verify the vote stays with the original.
+5. Revoke the disposable link and reload its client page. The client should lose access and the owner should retain history.
+
+The role label and booking and payment statuses show which action is next. Switching timing starts a new rehearsal. **Unlink workflows** returns to individual review. Payment timing is temporary. A combined score and a single approval for both choices still require a shared store transition.
+
+### Release checks
+
+Run the suite with one worker on memory-constrained machines. Verify the hosted build separately with a synthetic Groq request and a disposable Supabase review. Check a second browser, reload, a vote reversal, revocation and a changed project revision. A successful deployment check alone does not verify these flows.

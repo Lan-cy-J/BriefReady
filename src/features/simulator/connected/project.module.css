@@ -200,3 +200,96 @@
   font-weight: 600;
   color: #274467;
 }
+
+.sectionTitle,
+.run h3 {
+  font: 600 17px/1.25 var(--sans);
+  color: var(--ink);
+}
+.run {
+  overflow-wrap: anywhere;
+  font: 400 15px/1.45 var(--sans);
+  grid-template-columns: minmax(0, 1fr);
+}
+.runHeader,
+.role,
+.ledger {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.runHeader {
+  justify-content: space-between;
+}
+.role {
+  padding: 5px 10px;
+  background: #e0eee6;
+  color: #20503c;
+  border-radius: 6px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.role[data-staff="true"] {
+  color: #604117;
+  background: #f6ead4;
+}
+.ledger {
+  border-block: 1px solid #d6dbd4;
+  padding-block: 10px;
+  gap: 10px;
+}
+.ledger > div {
+  flex: 1 1 95px;
+  min-width: 0;
+}
+.ledger dt {
+  font-size: 13px;
+  color: #526258;
+}
+.ledger dd {
+  font-weight: 600;
+}
+.run label {
+  font-weight: 600;
+}
+.run select {
+  display: block;
+  margin-top: 4px;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid #b5c0b7;
+  background: var(--paper);
+  border-radius: 6px;
+}
+.run button,
+.run select {
+  min-height: 44px;
+  height: auto;
+  white-space: normal;
+  max-width: 100%;
+  font-size: 15px;
+}
+.run h3 {
+  scroll-margin-block: 56px;
+}
+.run :focus-visible {
+  outline: 2px solid #25488e;
+  outline-offset: 3px;
+}
+.grid .link {
+  padding: 10px 12px;
+  background: #eef3ef;
+  border-radius: 8px;
+}
+.reply blockquote {
+  font-family: var(--sans);
+}
+@media (max-width: 480px) {
+  .run .actions button {
+    flex-basis: 100%;
+  }
+  .run {
+    gap: 10px;
+  }
+}
