@@ -515,7 +515,11 @@ export const useProjectStore = create<Store>((set, get) => {
         (JSON.stringify(p.scopeReviews?.find((x) => x.id === s.id)) !==
           JSON.stringify(s) ||
           s.changes.some(
-            (c) => c.kind !== "no_change" && c.choice === "pending",
+            (c) =>
+              (c.kind !== "no_change" && c.choice === "pending") ||
+              (c.choice === "accepted" &&
+                (c.conflict || c.kind === "contradiction") &&
+                !c.confirmedConflict),
           ))
       )
         throw Error("Review changed. Check your selections.");

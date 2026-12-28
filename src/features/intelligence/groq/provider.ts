@@ -23,7 +23,7 @@ export async function infer<T>(
     | typeof clarificationFormat
     | typeof import("../scopeChange").format,
   parse: (raw: unknown, onRecovery: () => void) => T,
-  repair: string,
+  repair: string | ((error: unknown) => string),
 ): Promise<T> {
   const apiKey = process.env.GROQ_API_KEY?.trim();
   if (!apiKey) throw new AnalysisError("key");
@@ -154,7 +154,8 @@ export async function infer<T>(
           throw invalid;
         last = invalid;
         retryUsed = true;
-        correction = "\n" + repair;
+        correction =
+          "\n" + (typeof repair === "function" ? repair(error) : repair);
         if (invalid instanceof EvidenceError) {
           correction +=
             " Previous check failed: " +

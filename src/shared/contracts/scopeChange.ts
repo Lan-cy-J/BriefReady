@@ -11,22 +11,27 @@ export const kind = z.enum([
   "clarification",
   "no_change",
 ]);
-export const change = z.object({
-  kind,
-  title: z.string().min(1),
-  reason: z.string(),
-  value: z.string().min(1),
-  quote: z.string().min(1),
-  target: z.string(),
-  before: z.string(),
-  affected: z.array(z.string()),
-  questions: z.array(z.string()),
-  risks: z.array(z.string()),
-  workflow: z.enum(["", "link", "checkout"]),
-  mapped: z.string().optional(),
-  conflict: z.boolean(),
-  choice: z.enum(["pending", "accepted", "rejected"]),
-});
+export const change = z
+  .object({
+    kind,
+    title: z.string().min(1),
+    reason: z.string(),
+    value: z.string(),
+    confirmedConflict: z.boolean().optional(),
+    quote: z.string().min(1),
+    target: z.string(),
+    before: z.string(),
+    affected: z.array(z.string()),
+    questions: z.array(z.string()),
+    risks: z.array(z.string()),
+    workflow: z.enum(["", "link", "checkout"]),
+    mapped: z.string().optional(),
+    conflict: z.boolean(),
+    choice: z.enum(["pending", "accepted", "rejected"]),
+  })
+  .refine(
+    (c) => c.kind === "removal" || c.kind === "no_change" || !!c.value.trim(),
+  );
 export const proposalChange = z.object({
   id: z.uuid(),
   projectId: z.string(),

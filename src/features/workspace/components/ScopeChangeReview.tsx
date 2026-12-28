@@ -48,6 +48,7 @@ function impact(p: Project, s: ChangeSet, a: Base) {
           {t.projected.criticalBlockers.length}
         </b>
         {Object.entries({
+          "Updated deliverables": t.renamed,
           "Added deliverables": t.addedDeliverables.map((x) => x.title),
           "Removed deliverables": t.removedDeliverables.map((x) => x.title),
           Dependencies: t.dependencies,
@@ -280,7 +281,16 @@ export function ScopeChangeReview({ project: p }: { project: Project }) {
                         save({
                           ...s,
                           changes: s.changes.map((x, j) =>
-                            i === j ? { ...x, choice, mapped } : x,
+                            i === j
+                              ? {
+                                  ...x,
+                                  choice,
+                                  mapped,
+                                  confirmedConflict:
+                                    choice === "accepted" &&
+                                    (x.conflict || x.kind === "contradiction"),
+                                }
+                              : x,
                           ),
                         });
                       };
@@ -343,7 +353,10 @@ export function ScopeChangeReview({ project: p }: { project: Project }) {
                             )
                           )}
                           <p>
-                            <b>Proposed</b> · {c.value}
+                            <b>Proposed</b> ·{" "}
+                            {c.kind === "removal"
+                              ? "Remove from scope"
+                              : c.value}
                           </p>
                           {c.kind === "clarification" && (
                             <p>
@@ -372,7 +385,9 @@ export function ScopeChangeReview({ project: p }: { project: Project }) {
                               aria-pressed={c.choice === "accepted"}
                               onClick={() => choose("accepted")}
                             >
-                              Accept
+                              {c.conflict || c.kind === "contradiction"
+                                ? "Confirm conflict and accept"
+                                : "Accept"}
                             </Button>
                             <Button
                               variant="outline"
@@ -460,7 +475,8 @@ export function ScopeChangeReview({ project: p }: { project: Project }) {
                   <p>{h.message}</p>
                   {h.changes.map((c, i) => (
                     <p key={i}>
-                      {c.choice} · {c.before} → {c.value}
+                      {c.choice} · {c.before} →{" "}
+                      {c.kind === "removal" ? "Removed" : c.value}
                     </p>
                   ))}
                 </div>
