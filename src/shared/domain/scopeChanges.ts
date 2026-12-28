@@ -27,6 +27,30 @@ export function revise(p: Project, input: ChangeSet, a: Agreement) {
   const selected = s.changes.filter(
     (c) => c.choice === "accepted" && c.kind !== "no_change",
   );
+  // A proposal may require accounts even if the reviewer declined their introduction.
+  const accountExclusions = a.brief.items.filter(
+    (i) =>
+      i.detail.startsWith("Excluded ·") &&
+      /\b(customer|client|user) accounts?\b/i.test(i.title + " " + i.detail),
+  );
+  for (const item of accountExclusions) {
+    if (
+      selected.some((c) => c.target === item.id && c.kind === "contradiction")
+    )
+      continue;
+    if (
+      selected.some(
+        (c) =>
+          c.kind !== "removal" &&
+          /\b(?:in|through|via|using|with|requires?) (?:their |a |an |customer |user )*accounts?\b/i.test(
+            c.value,
+          ),
+      )
+    )
+      throw Error(
+        "This change relies on excluded accounts. Confirm the account reversal or clarify access first.",
+      );
+  }
   if (selected.length) {
     d.revision++;
     d.updatedAt = stamp;
@@ -129,6 +153,10 @@ export function revise(p: Project, input: ChangeSet, a: Agreement) {
         "Missing or conflicting requirement. Reconcile the draft first.",
       );
     targets.push(r.id);
+    if (r.status === "excluded" && c.kind !== "contradiction")
+      throw Error(
+        "Confirm the exclusion reversal before changing this requirement.",
+      );
     if (remove) {
       r.previousStatus = r.status;
       r.status = "excluded";
@@ -167,6 +195,47 @@ export function revise(p: Project, input: ChangeSet, a: Agreement) {
         )
       )
         throw Error("Reconcile this existing decision first.");
+      if (c.kind === "modification" || c.kind === "contradiction") {
+        const original = a.brief.items.find((i) => i.id === c.target);
+        if (!original || original.title !== r.title)
+          throw Error(
+            "Requirement wording changed. Reconcile with the agreement first.",
+          );
+        const derived = d.deliverables.filter(
+          (x) =>
+            x.relatedRequirementIds.length === 1 &&
+            x.relatedRequirementIds[0] === r!.id &&
+            !x.parentDecisionId &&
+            !x.alternativeId &&
+            x.title === original.title,
+        );
+        if (derived.length > 1)
+          throw Error(
+            "Multiple matching checklist items. Resolve the mapping first.",
+          );
+        for (const item of derived) {
+          item.title = c.value;
+          if (item.description === r.description) item.description = c.value;
+        }
+        const previous = d.decisions.findLast(
+          (x) =>
+            x.requirementId === r!.id &&
+            !x.questionId &&
+            x.source === "reviewer",
+        );
+        d.decisions.push({
+          id: crypto.randomUUID(),
+          requirementId: r.id,
+          previousValue: r.description || r.title,
+          selectedValue: c.value,
+          source: "reviewer",
+          timestamp: stamp,
+          revision: d.revision,
+          affectedRequirementIds: [r.id],
+          supersedes: previous?.id,
+        });
+        r.title = c.value;
+      }
       r.status = "approved";
       r.description = c.value;
       r.origin = "reviewer";
@@ -229,6 +298,12 @@ export function revise(p: Project, input: ChangeSet, a: Agreement) {
   );
   return {
     next,
+    renamed: includedDeliverables(next).flatMap((x) => {
+      const prior = p.deliverables.find((y) => y.id === x.id);
+      return prior && prior.title !== x.title
+        ? [prior.title + " → " + x.title]
+        : [];
+    }),
     workflowRisks: [...workflowRisks],
     dependencies: [...dependencies],
     off,

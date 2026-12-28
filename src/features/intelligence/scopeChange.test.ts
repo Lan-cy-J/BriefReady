@@ -2,6 +2,7 @@ import { it, expect, vi } from "vitest";
 import { decode, detect } from "./scopeChange";
 import { bakery } from "@/shared/fixtures/bakery";
 import { branding } from "@/shared/fixtures/branding";
+import { brief as exported } from "@/features/workspace/format";
 import { snapshot } from "@/features/workspace/review/model";
 import { revise } from "@/shared/domain/scopeChanges";
 import { restore, serialize } from "@/shared/store/persistence";
@@ -31,6 +32,165 @@ const row = {
   reason: "Replace links",
   conflict: true,
 };
+it.each([null, "", "  "])(
+  "accepts absent removal values %j but rejects empty modifications",
+  (value) => {
+    const removal = { ...row, kind: "removal", workflow: "", value };
+    expect(decode(brief, client, { changes: [removal] })[0].value).toBe("");
+    expect(() =>
+      decode(brief, client, { changes: [{ ...row, value }] }),
+    ).toThrow();
+    expect(() =>
+      decode(brief, client, { changes: [{ ...removal, target: 0 }] }),
+    ).toThrow();
+    expect(
+      decode(brief, client, {
+        changes: [{ ...removal, kind: "no_change", target: 0 }],
+      })[0].kind,
+    ).toBe("no_change");
+  },
+);
+it.each(["addition", "modification"])(
+  "recovers account exclusion from %s within a compound message",
+  (kind) => {
+    const item = {
+      id: "r/accounts",
+      label: "Accounts",
+      title: "Customer accounts",
+      detail: "Excluded · No customer accounts",
+    };
+    const b = { ...brief, items: [...brief.items, item] };
+    const account = {
+      ...row,
+      kind,
+      workflow: "",
+      title: "Account registration",
+      quote: "create accounts",
+      value: "Create customer accounts",
+      target: kind === "addition" ? 0 : b.items.length,
+      conflict: false,
+    };
+    const message =
+      client + " create accounts, see booking history, remove links";
+    const changes = decode(b, message, {
+      changes: [
+        row,
+        account,
+        {
+          ...account,
+          kind: "addition",
+          target: 0,
+          title: "History",
+          quote: "see booking history",
+          value: "View previous bookings",
+        },
+        {
+          ...row,
+          kind: "removal",
+          quote: "remove links",
+          workflow: "",
+          value: null,
+        },
+      ],
+    });
+    expect(changes.map((x) => x.kind)).toEqual([
+      "modification",
+      "contradiction",
+      "addition",
+      "removal",
+    ]);
+    expect(changes[1]).toMatchObject({
+      target: item.id,
+      conflict: true,
+      quote: account.quote,
+      choice: "pending",
+    });
+    expect(changes[1].before).toContain(item.detail);
+  },
+);
+it("reconciles newsletter wording across preview, draft, export and checklist without editing the agreement", () => {
+  const draft = structuredClone(branding);
+  const r = draft.requirements[0];
+  r.title = r.description = "Four monthly newsletters";
+  const item = {
+    id: "letters",
+    title: r.title,
+    description: r.title,
+    origin: "client_request" as const,
+    includedInScope: true,
+    editable: true,
+    checked: false,
+    relatedRequirementIds: [r.id],
+  };
+  draft.deliverables = [
+    item,
+    { ...item, id: "manual", title: "Independent artwork", origin: "reviewer" },
+  ];
+  const b = snapshot(draft),
+    original = structuredClone(b),
+    message = "Six monthly newsletters";
+  const changes = decode(b, message, {
+    changes: [
+      {
+        ...row,
+        workflow: "",
+        target: 1,
+        value: message,
+        quote: message,
+        conflict: false,
+      },
+    ],
+  });
+  changes[0].choice = "accepted";
+  const s = {
+    ...proposal(),
+    message,
+    changes,
+    projectId: draft.id,
+    revision: draft.revision,
+    baseline: b.revision,
+  };
+  const t = revise(draft, s, { ...a, brief: b });
+  expect(t.renamed).toEqual([item.title + " → " + message]);
+  expect(snapshot(t.next).deliverables).toEqual([
+    message,
+    "Independent artwork",
+  ]);
+  expect(t.next.requirements[0]).toMatchObject({
+    title: message,
+    description: message,
+  });
+  expect(t.next.objective).toContain(message);
+  expect(exported(t.next)).not.toContain(item.title);
+  expect(b).toEqual(original);
+  expect(() => revise(t.next, s, { ...a, brief: b })).toThrow();
+});
+it("blocks dependent account access when the account reversal is declined", () => {
+  const b = {
+    ...brief,
+    items: [
+      ...brief.items,
+      {
+        id: "r/accounts",
+        title: "Customer accounts",
+        label: "Accounts",
+        detail: "Excluded · No customer accounts",
+      },
+    ],
+  };
+  const s = proposal();
+  s.changes = [
+    {
+      ...s.changes[0],
+      kind: "addition",
+      target: "",
+      before: "",
+      workflow: "",
+      value: "View past bookings in their account",
+    },
+  ];
+  expect(() => revise(p, s, { ...a, brief: b })).toThrow(/excluded accounts/);
+});
 function proposal(): ChangeSet {
   return {
     projectId: p.id,
