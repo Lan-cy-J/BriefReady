@@ -1,4 +1,5 @@
 "use client";
+import { WorkflowReplay } from "./WorkflowReplay";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -251,6 +252,7 @@ function ReviewSheet({
           </section>
         );
       })}
+      <WorkflowReplay key={record.created} workflows={b.workflows} />
       <h2>Scope & decisions</h2>
       {b.items.map((i) => {
         const status = vote(record, i.id);

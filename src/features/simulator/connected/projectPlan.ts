@@ -56,7 +56,13 @@ export function preview(p: Project, option: Alternative) {
   }
 }
 export type Picked = { flow: Workflow; option: Alternative };
-export function plan(picks: Picked[], payFirst: boolean) {
+type ReplayPick = {
+  flow: { simulation: Pick<Simulation, "simulationType" | "projectContext"> };
+  option: {
+    screens: Pick<Alternative["screens"][number], "componentType" | "props">[];
+  };
+};
+export function plan(picks: ReplayPick[], payFirst: boolean) {
   const booking = picks.find(
     (x) => x.flow.simulation.simulationType === "booking",
   );

@@ -1,3 +1,4 @@
+import { selectedWorkflows } from "./workflows";
 import { z } from "zod";
 import type { Project } from "@/shared/contracts";
 import {
@@ -53,6 +54,7 @@ export function snapshot(p: Project) {
     revision: p.revision,
     objective: objectiveNeedsReview(p) ? currentScope(p) : p.objective,
     items,
+    workflows: selectedWorkflows(p, items),
     deliverables: includedDeliverables(p).map((d) => d.title),
     criteria: p.acceptanceCriteria,
     questions: pendingQuestions(p).map((q) => ({
@@ -146,6 +148,9 @@ export function agreedBrief({ brief, events, created }: Review) {
     "Agreed revision " + brief.revision + " · Shared " + created,
     brief.objective,
     ...brief.items.map(itemText),
+    ...(brief.workflows ?? []).map(
+      (w) => w.title + " · " + w.steps.map((s) => s.title).join(" → "),
+    ),
     ...brief.deliverables.map((d) => "Deliverable · " + d),
     ...(brief.criteria ? ["Acceptance criteria", brief.criteria] : []),
     "Response history · Self-reported names",
