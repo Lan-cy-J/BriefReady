@@ -1,4 +1,4 @@
-import { ClientReview } from "@/features/workspace";
+import { ClientReview } from "@/features/workspace/review";
 export const metadata = {
   title: "Private review · BriefReady",
   robots: { index: false, follow: false },

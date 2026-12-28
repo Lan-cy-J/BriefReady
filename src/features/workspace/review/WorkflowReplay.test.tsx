@@ -36,7 +36,7 @@ it("shares only selected steps and omits private context and outdated choices", 
   p.decisions.at(-1)!.alternativeId = undefined;
   expect(snapshot(p).workflows).toEqual([]);
 });
-it("handles old snapshots and replays a paid rejection without editing decisions", () => {
+it("handles old snapshots and replays a paid rejection without editing decisions", async () => {
   const { container, rerender } = render(<WorkflowReplay />);
   expect(container.childElementCount).toBe(0);
   const workflows = [
@@ -46,8 +46,11 @@ it("handles old snapshots and replays a paid rejection without editing decisions
   const saved = structuredClone(workflows);
   const before = activeProject(store());
   rerender(<WorkflowReplay workflows={workflows} />);
+  expect(screen.queryByLabelText(/Try payment/)).toBeNull();
   fireEvent.click(screen.getByText("Preview selected workflows"));
-  fireEvent.click(screen.getByLabelText(/Try payment/));
+  fireEvent.click(
+    await screen.findByLabelText(/Try payment/, {}, { timeout: 12000 }),
+  );
   for (const label of [
     "Continue to payment",
     "Pay with demo card",
