@@ -1,4 +1,5 @@
 "use client";
+import { ScopeChangeReview } from "./components/ScopeChangeReview";
 import { ShareReview } from "./review/Review";
 import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
@@ -109,6 +110,7 @@ export function Workspace({ id }: { id: string }) {
           <Printer />
         </Button>
         <ShareReview project={p} />
+        <ScopeChangeReview key={p.id} project={p} />
         <Button onClick={() => copy(brief(p))}>
           <Copy />
           Copy brief

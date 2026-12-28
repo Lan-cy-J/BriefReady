@@ -47,7 +47,10 @@ function mapped(source: string) {
 
 export function resolveEvidence(
   source: string,
-  row: Extraction["requirements"][number],
+  row: Pick<
+    Extraction["requirements"][number],
+    "quote" | "occurrence" | "status"
+  >,
 ) {
   const { quote } = row;
   let { occurrence } = row;

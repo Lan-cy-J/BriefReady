@@ -15,10 +15,13 @@ import {
 import { AnalysisError } from "../errors";
 import { EvidenceError } from "../evidence";
 
-async function infer<T>(
+export async function infer<T>(
   system: string,
   user: string,
-  format: typeof responseFormat | typeof clarificationFormat,
+  format:
+    | typeof responseFormat
+    | typeof clarificationFormat
+    | typeof import("../scopeChange").format,
   parse: (raw: unknown, onRecovery: () => void) => T,
   repair: string,
 ): Promise<T> {

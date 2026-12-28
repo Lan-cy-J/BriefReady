@@ -26,7 +26,9 @@ export const category = z.enum([
   "writing",
   "other",
 ]);
+import { proposalChange } from "./scopeChange";
 const shape = z.object({
+  scopeReviews: proposalChange.array().optional(),
   id,
   title: id,
   originalRequest: request,

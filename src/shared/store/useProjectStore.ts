@@ -37,7 +37,10 @@ import {
 } from "./persistence";
 type Edit = (id: string, value: string) => void;
 type Select = (id: string) => void;
+import { revise, type Agreement } from "../domain/scopeChanges";
+import type { ChangeSet } from "../contracts/scopeChange";
 interface Store {
+  saveScope: (s: ChangeSet, a?: Agreement) => void;
   projects: Project[];
   ui: ProjectUIState;
   hydrated: boolean;
@@ -217,7 +220,11 @@ export const useProjectStore = create<Store>((set, get) => {
     },
     duplicateProject(id) {
       const p = get().projects.find((p) => p.id === id)!;
-      return createProject({ ...p, title: p.title + " (copy)" });
+      return createProject({
+        ...p,
+        scopeReviews: undefined,
+        title: p.title + " (copy)",
+      });
     },
     deleteProject(id) {
       set((s) => ({
@@ -493,6 +500,28 @@ export const useProjectStore = create<Store>((set, get) => {
       const p = active(),
         a = alternative();
       return p && a ? projectImpact(p, a) : undefined;
+    },
+    saveScope(s, a) {
+      const p = active();
+      if (
+        !p ||
+        p.id !== s.projectId ||
+        p.revision !== s.revision ||
+        p.scopeReviews?.some((x) => x.id === s.id && x.finished)
+      )
+        throw Error("Draft changed. Analyse again.");
+      const next = a
+        ? revise(p, s, a).next
+        : project.parse({
+            ...p,
+            scopeReviews: [
+              ...(p.scopeReviews ?? []).filter((x) => x.id !== s.id),
+              s,
+            ],
+          });
+      set((state) => ({
+        projects: state.projects.map((x) => (x.id === p.id ? next : x)),
+      }));
     },
     approveWorkflow() {
       const s = simulation(),

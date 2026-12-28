@@ -5,8 +5,14 @@ import { append, response, snapshot } from "@/features/workspace/review/model";
 import { storage } from "@/features/workspace/review/storage";
 
 const auth = { id: z.uuid(), key: z.string().regex(/^[a-f0-9]{64}$/) };
+import { message } from "@/shared/contracts/scopeChange";
 const command = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("create"), project }),
+  z.strictObject({
+    action: z.literal("baseline"),
+    ...auth,
+    message: message.optional(),
+  }),
   z.strictObject({ action: z.literal("read"), ...auth }),
   z.strictObject({
     action: z.literal("respond"),
@@ -62,6 +68,28 @@ export async function POST(req: Request) {
     const owner = row?.owner_hash === secret;
     if (!row || (!owner && (row.client_hash !== secret || row.record.revoked)))
       return fail("This link is invalid or revoked.", 404);
+    if (input.action === "baseline") {
+      if (!owner) return fail("Owner access required.", 403);
+      const { brief, events, revoked } = row.record;
+      const last = events.at(-1);
+      if (revoked || last?.kind !== "agreed")
+        return fail("Agreement unavailable.", 409);
+      if (!input.message)
+        return Response.json({ brief, at: last.at, name: last.name });
+      try {
+        const { detect } = await import("@/features/intelligence/scopeChange");
+        return Response.json({
+          at: last.at,
+          revision: brief.revision,
+          changes: await detect(brief, input.message),
+        });
+      } catch {
+        return fail(
+          "Could not verify changes. Check the message or retry when the analysis service is available.",
+          422,
+        );
+      }
+    }
     if (input.action === "read") return Response.json({ record: row.record });
     if ((input.action === "revoke") !== owner)
       return fail("Access denied.", 403);
