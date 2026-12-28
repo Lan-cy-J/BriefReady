@@ -151,6 +151,7 @@ function Impact({ p, pick: { flow, option } }: { p: Project; pick: Picked }) {
 }
 
 type Props = {
+  preferSaved?: boolean;
   project?: Project;
   simulation: Simulation;
   alternativeId: string;
@@ -160,13 +161,15 @@ type Props = {
 };
 export function ProjectFlow({
   project: p,
+  preferSaved,
   simulation: s,
   alternativeId,
   exit,
   sample,
   review,
 }: Props) {
-  const [id, choose] = useState(alternativeId);
+  // The workspace opens on the first alternative, even for an answered question.
+  const [id, choose] = useState(preferSaved ? undefined : alternativeId);
   const [linked, link] = useState(false);
   const [other, chooseOther] = useState<string>();
   const [before, timing] = useState(false);
@@ -207,6 +210,7 @@ export function ProjectFlow({
         {p && main && (
           <div className={c.grid}>
             <div className={c.left}>
+              <h3 className={c.sectionTitle}>Workflow choices</h3>
               <Choice pick={main} change={choose} />
               {pair ? (
                 <label className={c.link}>
@@ -222,7 +226,9 @@ export function ProjectFlow({
                   <p className={c.hint}>
                     No matching{" "}
                     {s.simulationType === "payment" ? "booking" : "payment"}{" "}
-                    workflow in this brief. Preview this choice on its own.
+                    workflow available to link. Preview this choice alone or use
+                    <strong> Try sample scenarios</strong> for a connected
+                    example.
                   </p>
                 )
               )}
@@ -239,7 +245,12 @@ export function ProjectFlow({
                   </select>
                 </label>
               )}
-              {route?.conflict ? (
+              {extra && !route ? (
+                <p className={c.warning} role="alert">
+                  These steps can’t be played together. Pick a different option
+                  or uncheck “Try together” to run one workflow.
+                </p>
+              ) : route?.conflict ? (
                 <p className={c.warning} role="alert">
                   Instant booking confirms immediately, but this payment option
                   needs staff approval. Choose reviewed booking, a different
@@ -262,6 +273,7 @@ export function ProjectFlow({
               )}
             </div>
             <aside className={c.side} aria-label="Project impact">
+              <h3 className={c.sectionTitle}>Scope impact</h3>
               <ClientFeedback
                 projectId={p.id}
                 revision={p.revision}
@@ -269,8 +281,8 @@ export function ProjectFlow({
               />
               {extra && (
                 <p className={c.hint}>
-                  Each projection starts from the same brief. These are separate
-                  estimates for each decision.
+                  Each estimate uses the saved brief. To review one choice,
+                  uncheck “Try together”. Payment timing is a preview only.
                 </p>
               )}
               {picks.map((pick) => (
@@ -288,6 +300,11 @@ export function ProjectFlow({
         <Button variant="ghost" onClick={sample}>
           Try sample scenarios
         </Button>
+        {extra && (
+          <Button variant="outline" onClick={() => link(false)}>
+            Unlink workflows
+          </Button>
+        )}
         {main && !extra && (
           <Button variant="outline" onClick={() => review(main.option.id)}>
             Review this choice

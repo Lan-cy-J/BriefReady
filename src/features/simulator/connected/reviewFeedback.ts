@@ -27,6 +27,17 @@ const record = z.object({
   revoked: z.boolean(),
   brief: z.object({
     revision: z.int().positive(),
+    workflows: z
+      .array(
+        z.object({
+          simulationId: z.string(),
+          questionId: z.string(),
+          requirementId: z.string(),
+          alternativeId: z.string(),
+          itemId: z.string(),
+        }),
+      )
+      .optional(),
     items: z.array(
       z.object({ id: z.string(), title: z.string(), detail: z.string() }),
     ),
@@ -75,7 +86,17 @@ export function feedbackFor(
   const general = data.brief.items.find((i) => i.id === "r/" + requirement.id);
   const target = item ?? general;
   const sameRevision = data.brief.revision === revision;
+  // Older snapshots have no workflow IDs. Newer ones must identify this exact option.
+  const shared = data.brief.workflows?.filter((w) => w.itemId === item?.id);
+  const sameOption =
+    shared === undefined ||
+    (shared.length === 1 &&
+      shared[0].simulationId === flow.simulation.id &&
+      shared[0].alternativeId === option.id &&
+      shared[0].questionId === question.id &&
+      shared[0].requirementId === requirement.id);
   const matches =
+    sameOption &&
     !!item &&
     sameRevision &&
     !data.revoked &&

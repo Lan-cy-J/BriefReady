@@ -10,7 +10,7 @@ import {
   previewWorkflowImpact,
 } from "@/shared/store";
 import { Simulator } from "../Simulator";
-import { workflow, partner } from "./projectPlan";
+import { workflow, partner, plan } from "./projectPlan";
 
 const store = useProjectStore.getState;
 const active = () => activeProject(store())!;
@@ -165,3 +165,88 @@ it("reads an edited deliverable and a new dependent question when switching an a
   );
   expect(active()).toEqual(current);
 }, 30000);
+
+it("keeps payment and booking state consistent on back, retry, duplicate clicks, restart and unlink", () => {
+  const props = open(paired());
+  const original = structuredClone(active());
+  fireEvent.click(screen.getByLabelText(/Try together with Booking rules/));
+  choose("Booking rules", "review");
+  choose("Payment workflow", "cart");
+  choose("Proposed payment timing", "before");
+  choose("Sample time", "16:00");
+  click("Continue to payment", "Simulate failure");
+  expect(screen.getByText("Failed · no charge")).toBeTruthy();
+  click("Back one step", "Pay with demo card");
+  expect(screen.getByText("Paid")).toBeTruthy();
+  expect(screen.getByText("Awaiting review")).toBeTruthy();
+  click("Reject request");
+  fireEvent.click(screen.getByRole("button", { name: "Start refund" }), {
+    detail: 2,
+  });
+  expect(screen.getByRole("button", { name: "Start refund" })).toBeTruthy();
+  click("Start refund", "Complete refund");
+  expect(screen.getByText("Refunded")).toBeTruthy();
+  click("Back one step");
+  expect(screen.getByText("Refund in progress")).toBeTruthy();
+  click("Back one step", "Back one step", "Accept request");
+  expect(screen.getByText(/Booking confirmed. Payment received/)).toBeTruthy();
+  click("Restart");
+  expect(screen.getByDisplayValue("10:30")).toBeTruthy();
+  expect(screen.getByText("Unpaid")).toBeTruthy();
+  click("Unlink workflows");
+  expect(screen.queryByLabelText("Proposed payment timing")).toBeNull();
+  expect(
+    screen.getByRole("button", { name: "Review this choice" }),
+  ).toBeTruthy();
+  expect(active()).toEqual(original);
+  expect(props.onApprove).not.toHaveBeenCalled();
+}, 60000);
+
+it("resets a paid preview on timing change and skips refunds for unpaid rejections", () => {
+  open(paired());
+  fireEvent.click(screen.getByLabelText(/Try together with Booking rules/));
+  choose("Booking rules", "review");
+  choose("Payment workflow", "cart");
+  choose("Proposed payment timing", "before");
+  click("Continue to payment", "Pay with demo card");
+  choose("Proposed payment timing", "after");
+  expect(screen.getByText("Unpaid")).toBeTruthy();
+  click("Send for staff review", "Reject request");
+  expect(screen.getByText("No charge")).toBeTruthy();
+  expect(screen.queryByText("Start refund")).toBeNull();
+  click("Try the other outcome", "Accept request", "Pay with demo card");
+  expect(screen.getByText(/Booking confirmed. Payment received/)).toBeTruthy();
+}, 60000);
+
+it("does not collect payment from an unreachable checkout screen", () => {
+  const p = paired();
+  const flow = workflow(p, p.simulations[0])!;
+  const option = flow.options.find((a) => a.id === "cart")!;
+  const screens = option.screens;
+  expect(plan([{ flow, option }], false)?.pay).toBe(true);
+  screens[0].props.nextId = screens[screens.length - 1].id;
+  expect(plan([{ flow, option }], false)).toBeUndefined();
+  screens[0].props.nextId = screens[0].id;
+  expect(plan([{ flow, option }], false)).toBeUndefined();
+});
+
+it("preserves an explicit selection over the saved booking when opening the connected view", () => {
+  store().createProject(fitness);
+  store().openSimulator(active().simulations[0].id);
+  store().selectSimulationAlternative("review");
+  store().approveWorkflow();
+  const simulation = active().simulations[0];
+  render(
+    <Simulator
+      simulation={simulation}
+      alternativeId="instant"
+      onSelect={vi.fn()}
+      onApprove={vi.fn()}
+      onClose={vi.fn()}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: /Instant booking/ }));
+  click("Explore connected workflows");
+  expect(screen.getByDisplayValue("Instant booking")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Reserve time" })).toBeTruthy();
+});

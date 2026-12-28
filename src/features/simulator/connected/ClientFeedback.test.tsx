@@ -13,7 +13,9 @@ import { activeProject, useProjectStore } from "@/shared/store";
 import { fitness } from "@/shared/fixtures/fitness";
 import { bakery } from "@/shared/fixtures/bakery";
 import { Simulator } from "../Simulator";
-import { versions } from "./reviewFeedback";
+import { feedbackFor, versions, type Feedback } from "./reviewFeedback";
+
+import { workflow } from "./projectPlan";
 
 const rows = vi.hoisted(() => new Map<string, unknown>());
 vi.mock("@/features/workspace/review/storage", () => ({
@@ -117,7 +119,8 @@ it("reads actual review votes, reversals and revocation without updating the bri
   };
   await api(request);
   const read = transport();
-  open("review");
+  open("instant");
+  expect(screen.getByDisplayValue(/Trainer review · current/)).toBeTruthy();
   await find(/Client approved · Demo reviewer/);
   expect(read).toHaveBeenCalledTimes(1);
   expect(document.body.textContent).not.toContain(s.owner);
@@ -194,3 +197,21 @@ it("handles missing shares and invalid storage locally, then recovers from a net
   click("Refresh feedback");
   await find(/This share does not confirm/);
 }, 60000);
+
+it("matches explicit workflow IDs and preserves legacy text matching", async () => {
+  store().createProject(fitness);
+  save("review");
+  const s = await share();
+  const data: Feedback = (await api({ action: "read", id: s.id, key: s.owner }))
+    .record;
+  const flow = workflow(active(), active().simulations[0])!;
+  const pick = { flow, option: flow.options.find((a) => a.id === "review")! };
+  const matches = () => feedbackFor(data, active().revision, pick).matches;
+  expect(matches()).toBe(true);
+  data.brief.workflows![0].alternativeId = "stale-id";
+  expect(matches()).toBe(false);
+  data.brief.workflows = [];
+  expect(matches()).toBe(false);
+  delete data.brief.workflows;
+  expect(matches()).toBe(true);
+});
