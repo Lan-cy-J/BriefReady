@@ -408,7 +408,7 @@ function Manager({ project }: { project: Project }) {
     try {
       const { id, client, owner, record } = await request({
         action: "create",
-        project,
+        project: { ...project, scopeReviews: undefined },
       });
       const link = { id, client, owner, revision: record.brief.revision };
       let next = [link, ...links];

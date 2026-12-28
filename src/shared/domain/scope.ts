@@ -59,7 +59,7 @@ export function currentScope(p: Project) {
       const decision = p.decisions.findLast(
         (d) => d.requirementId === r.id && d.questionId,
       );
-      return decision?.selectedValue === r.title
+      return (decision?.selectedValue ?? r.description) === r.title
         ? r.title
         : r.title + " — " + (decision?.selectedValue ?? r.description);
     });
