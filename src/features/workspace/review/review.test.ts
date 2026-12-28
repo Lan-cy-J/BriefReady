@@ -177,3 +177,29 @@ it("does not silently write to disk in production without a database", async () 
     503,
   );
 });
+
+it("returns the saved workflow to a client after the owner changes options", async () => {
+  const { activeProject, useProjectStore } = await import("@/shared/store");
+  const store = useProjectStore.getState;
+  try {
+    store().createProject(bakery);
+    const sim = activeProject(store())!.simulations[0];
+    store().openSimulator(sim.id);
+    store().selectSimulationAlternative("cart");
+    store().approveWorkflow();
+    const { id, client } = await setup(activeProject(store())!);
+    store().openSimulator(sim.id);
+    store().selectSimulationAlternative(sim.alternatives[0].id);
+    store().approveWorkflow();
+    const { record } = await submit({ action: "read", id, key: client });
+    expect(record.brief.workflows).toMatchObject([
+      { simulationId: sim.id, alternativeId: "cart" },
+    ]);
+    expect(record.brief.workflows[0].steps).toContainEqual(
+      expect.objectContaining({ componentType: "payment_screen" }),
+    );
+    expect(record.events).toEqual([]);
+  } finally {
+    useProjectStore.setState(useProjectStore.getInitialState());
+  }
+});
