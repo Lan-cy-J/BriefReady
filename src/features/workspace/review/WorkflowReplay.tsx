@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { ProjectRun, replayPlan } from "@/features/simulator";
 import type { SharedWorkflow } from "./workflows";
 
 export function WorkflowReplay({
@@ -8,6 +7,17 @@ export function WorkflowReplay({
   workflows?: SharedWorkflow[];
 }) {
   const [payFirst, setPayFirst] = useState(false);
+  const [simulator, setSimulator] =
+    useState<typeof import("@/features/simulator")>();
+  const [failed, setFailed] = useState(false);
+  async function loadReplay() {
+    setFailed(false);
+    try {
+      setSimulator(await import("@/features/simulator"));
+    } catch {
+      setFailed(true);
+    }
+  }
   if (!workflows.length) return null;
   const journeys = workflows.filter(
     (w) => w.simulationType === "booking" || w.simulationType === "payment",
@@ -16,7 +26,7 @@ export function WorkflowReplay({
     new Set(journeys.map((w) => w.simulationType)).size === journeys.length;
   const plan =
     unique &&
-    replayPlan(
+    simulator?.replayPlan(
       journeys.map((w) => ({
         flow: {
           simulation: {
@@ -34,7 +44,13 @@ export function WorkflowReplay({
       payFirst,
     );
   return (
-    <details className="space-y-3 rounded-lg border p-4">
+    <details
+      className="space-y-3 rounded-lg border p-4"
+      onToggle={(event) => {
+        if (event.currentTarget.open && unique && journeys.length && !simulator)
+          void loadReplay();
+      }}
+    >
       <summary className="cursor-pointer font-semibold">
         Preview selected workflows
       </summary>
@@ -53,7 +69,18 @@ export function WorkflowReplay({
           </ol>
         </div>
       ))}
-      {plan &&
+      {unique &&
+        journeys.length > 0 &&
+        !simulator &&
+        (failed ? (
+          <button type="button" onClick={loadReplay}>
+            Preview unavailable. Try again
+          </button>
+        ) : (
+          <p role="status">Loading interactive preview…</p>
+        ))}
+      {simulator &&
+        plan &&
         (plan.conflict ? (
           <p>
             Instant booking conflicts with payment review. Clarify timing before
@@ -71,7 +98,7 @@ export function WorkflowReplay({
                 Try payment before staff review
               </label>
             )}
-            <ProjectRun key={String(payFirst)} plan={plan} />
+            <simulator.ProjectRun key={String(payFirst)} plan={plan} />
           </>
         ))}
     </details>

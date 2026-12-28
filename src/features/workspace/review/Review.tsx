@@ -22,8 +22,9 @@ import {
 } from "./model";
 
 type LinkKeys = { id: string; owner: string; client: string; revision: number };
-async function request(body: unknown) {
+async function request(body: unknown, signal?: AbortSignal) {
   const res = await fetch("/api/review", {
+    signal,
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -52,7 +53,10 @@ function ReviewSheet({
   const [attempt, reload] = useState(0);
   useEffect(() => {
     let active = true;
-    request({ action: "read", id, key: access })
+    const controller = new AbortController();
+    // Leave time for the server's 10s database timeout and network transit.
+    const timer = setTimeout(() => controller.abort(), 15000);
+    request({ action: "read", id, key: access }, controller.signal)
       .then((d) => {
         if (active) {
           set(d.record);
@@ -62,14 +66,21 @@ function ReviewSheet({
       .catch((e) => {
         if (active) {
           set(undefined);
-          report(e.message);
+          report(
+            controller.signal.aborted
+              ? "The review took too long to load. Refresh to try again."
+              : e.message,
+          );
         }
       })
       .finally(() => {
+        clearTimeout(timer);
         if (active) pending(false);
       });
     return () => {
       active = false;
+      clearTimeout(timer);
+      controller.abort();
     };
   }, [id, access, attempt]);
   async function submit(event?: ResponseEvent) {
@@ -385,7 +396,11 @@ export function ClientReview() {
   return (
     <main className="sheet mx-auto my-6 max-w-3xl w-[94%]">
       <div className="label mb-6">BriefReady / Private client review</div>
-      {link && <ReviewSheet key={link} id={id} access={access} />}
+      {link ? (
+        <ReviewSheet key={link} id={id} access={access} />
+      ) : (
+        <p role="status">Opening review…</p>
+      )}
     </main>
   );
 }
