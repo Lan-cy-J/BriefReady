@@ -8,7 +8,7 @@ import {
 import { answer } from "./decisions";
 import { reconcile } from "./dependencies";
 import { differences } from "./preview";
-import { includedDeliverables } from "./scope";
+import { currentScope, includedDeliverables } from "./scope";
 export type Agreement = { brief: Baseline; at: string; id: string };
 export function revise(p: Project, input: ChangeSet, a: Agreement) {
   const s = proposalChange.parse(input);
@@ -31,6 +31,7 @@ export function revise(p: Project, input: ChangeSet, a: Agreement) {
     d.revision++;
     d.updatedAt = stamp;
   }
+  const workflowRisks = new Set<string>();
   const used = new Set<string>(),
     dependencies = new Set<string>(),
     targets: string[] = [];
@@ -45,27 +46,35 @@ export function revise(p: Project, input: ChangeSet, a: Agreement) {
     const key = c.target || c.value.trim().toLowerCase();
     if (used.has(key)) throw Error("Choose one change per item.");
     used.add(key);
+    if (c.kind === "addition" && c.workflow)
+      throw Error("Invalid workflow association.");
     const remove = c.kind === "removal";
-    if (key === "criteria") {
+    if (c.target === "criteria") {
       d.acceptanceCriteria = remove ? "" : c.value;
       continue;
     }
-    if (key === "objective") {
+    if (c.target === "objective") {
       d.objective = remove ? "" : c.value;
       d.reviewedScope = "";
       continue;
     }
     if (c.target.startsWith("d/")) {
-      const matches = active.filter((x) => x.title === c.before);
+      const matches = active.filter(
+        (x) => x.title === c.before && (!c.mapped || x.id === c.mapped),
+      );
       if (
         matches.length !== 1 ||
-        a.brief.deliverables.filter((x) => x === c.before).length !== 1 ||
+        (!c.mapped &&
+          a.brief.deliverables.filter((x) => x === c.before).length !== 1) ||
         matches[0].alternativeId ||
         matches[0].parentDecisionId
       )
         throw Error(
           "Ambiguous or dependent deliverable. Resolve its requirement first.",
         );
+      if (used.has(matches[0].id))
+        throw Error("Choose one change per deliverable.");
+      used.add(matches[0].id);
       if (remove) matches[0].includedInScope = false;
       else matches[0].title = c.value;
       continue;
@@ -140,7 +149,7 @@ export function revise(p: Project, input: ChangeSet, a: Agreement) {
       )
         throw Error("No unique supported payment workflow.");
       const option = options[0];
-      if (sim && !option && c.kind === "clarification")
+      if (sim && !option)
         throw Error(
           "Clarify this workflow through Questions before replacing it.",
         );
@@ -149,6 +158,7 @@ export function revise(p: Project, input: ChangeSet, a: Agreement) {
         undefined
       )
         throw Error("Already applied or unresolved decision.");
+      option?.scopeImpact.potentialRisks.forEach((x) => workflowRisks.add(x));
       option?.scopeImpact.dependencies.forEach((x) => dependencies.add(x));
     } else {
       if (
@@ -200,6 +210,8 @@ export function revise(p: Project, input: ChangeSet, a: Agreement) {
       }
   }
   if (selected.length) reconcile(d);
+  if (selected.some((c) => c.target === "objective"))
+    d.reviewedScope = currentScope(d);
   if (
     targets.some(
       (id) => !d.requirements.find((r) => r.id === id)?.applicability,
@@ -217,6 +229,7 @@ export function revise(p: Project, input: ChangeSet, a: Agreement) {
   );
   return {
     next,
+    workflowRisks: [...workflowRisks],
     dependencies: [...dependencies],
     off,
     ...differences(p, next),

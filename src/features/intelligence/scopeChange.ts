@@ -74,7 +74,7 @@ function mock(b: Baseline, m: string) {
   const data = rows(b);
   return {
     changes: m
-      .split(/(?<=[.!?])\s+|\n+/)
+      .split(/(?<=[.!?])\s+|\n+|\s+and\s+(?=allow|add|remove|change|delete)/i)
       .filter((s) => s.trim())
       .map((quote) => {
         const checkout = /checkout|pay directly/i.test(quote);
@@ -107,7 +107,12 @@ function mock(b: Baseline, m: string) {
         const prior = data[index];
         const type =
           /^(thanks?|ok|great|looks good)\b/i.test(quote.trim()) ||
-          prior?.text.toLowerCase().includes(quote.trim().toLowerCase())
+          prior?.text.toLowerCase().includes(
+            quote
+              .trim()
+              .toLowerCase()
+              .replace(/[.!]+$/, ""),
+          )
             ? "no_change"
             : !prior
               ? "addition"

@@ -22,7 +22,8 @@ export const change = z.object({
   affected: z.array(z.string()),
   questions: z.array(z.string()),
   risks: z.array(z.string()),
-  workflow: z.string(),
+  workflow: z.enum(["", "link", "checkout"]),
+  mapped: z.string().optional(),
   conflict: z.boolean(),
   choice: z.enum(["pending", "accepted", "rejected"]),
 });

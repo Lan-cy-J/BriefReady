@@ -19,6 +19,7 @@ import {
   type Change,
 } from "@/shared/contracts/scopeChange";
 import { revise, type Agreement } from "@/shared/domain/scopeChanges";
+import { includedDeliverables } from "@/shared/domain/scope";
 import { snapshot } from "../review/model";
 type Base = Agreement & { name: string };
 function links(id: string): { id: string; owner: string }[] {
@@ -53,7 +54,7 @@ function impact(p: Project, s: ChangeSet, a: Base) {
           Activated: t.newlyApplicableRequirements.map((x) => x.title),
           Deactivated: t.off.map((x) => x.title),
           "New questions": t.newlyApplicableQuestions.map((x) => x.question),
-          Risks: t.newRisks.map((x) => x.title),
+          Risks: [...t.workflowRisks, ...t.newRisks.map((x) => x.title)],
         }).map(([k, v]) =>
           v.length ? (
             <p key={k}>
@@ -271,12 +272,15 @@ export function ScopeChangeReview({ project: p }: { project: Project }) {
                   ) : (
                     s.changes.map((c, i) => {
                       if (c.kind === "no_change") return null;
-                      const choose = (choice: Change["choice"]) => {
+                      const choose = (
+                        choice: Change["choice"],
+                        mapped = c.mapped,
+                      ) => {
                         check(false);
                         save({
                           ...s,
                           changes: s.changes.map((x, j) =>
-                            i === j ? { ...x, choice } : x,
+                            i === j ? { ...x, choice, mapped } : x,
                           ),
                         });
                       };
@@ -297,12 +301,46 @@ export function ScopeChangeReview({ project: p }: { project: Project }) {
                           <p>
                             <b>Agreed</b> · {c.before || "New request"}
                           </p>
-                          {c.target && (
-                            <p>
-                              <b>Current</b> ·{" "}
-                              {current.find((r) => r.id === c.target)?.text ??
-                                "Unavailable"}
-                            </p>
+                          {c.target.startsWith("d/") ? (
+                            <label>
+                              Match current deliverable
+                              <select
+                                className="field"
+                                value={c.mapped ?? ""}
+                                onChange={(e) =>
+                                  choose("pending", e.target.value || undefined)
+                                }
+                              >
+                                <option value="">
+                                  Use unique exact title only
+                                </option>
+                                {includedDeliverables(p).map((d, j) =>
+                                  d.title === c.before &&
+                                  !d.alternativeId &&
+                                  !d.parentDecisionId ? (
+                                    <option value={d.id} key={d.id}>
+                                      {j + 1} · {d.title} ·{" "}
+                                      {p.requirements
+                                        .filter((r) =>
+                                          d.relatedRequirementIds.includes(
+                                            r.id,
+                                          ),
+                                        )
+                                        .map((r) => r.title)
+                                        .join(", ")}
+                                    </option>
+                                  ) : null,
+                                )}
+                              </select>
+                            </label>
+                          ) : (
+                            c.target && (
+                              <p>
+                                <b>Current</b> ·{" "}
+                                {current.find((r) => r.id === c.target)?.text ??
+                                  "Unavailable"}
+                              </p>
+                            )
                           )}
                           <p>
                             <b>Proposed</b> · {c.value}

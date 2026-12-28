@@ -510,6 +510,15 @@ export const useProjectStore = create<Store>((set, get) => {
         p.scopeReviews?.some((x) => x.id === s.id && x.finished)
       )
         throw Error("Draft changed. Analyse again.");
+      if (
+        a &&
+        (JSON.stringify(p.scopeReviews?.find((x) => x.id === s.id)) !==
+          JSON.stringify(s) ||
+          s.changes.some(
+            (c) => c.kind !== "no_change" && c.choice === "pending",
+          ))
+      )
+        throw Error("Review changed. Check your selections.");
       const next = a
         ? revise(p, s, a).next
         : project.parse({

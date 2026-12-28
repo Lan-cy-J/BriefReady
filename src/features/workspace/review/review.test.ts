@@ -26,6 +26,14 @@ async function setup(project = bakery) {
   ids.push(data.id);
   return data;
 }
+it("requires owner access and final agreement for comparison", async () => {
+  const { id, owner, client } = await setup();
+  const request = { action: "baseline", id, key: owner };
+  expect((await submit(request)).status).toBe(409);
+  expect((await submit({ ...request, key: client })).status).toBe(403);
+  for (const message of ["  ", "x".repeat(5001)])
+    expect((await submit({ ...request, message })).status).toBe(400);
+});
 it("isolates the shared view and enforces client, owner and revoked permissions", async () => {
   const { id, client, owner, record } = await setup();
   expect(JSON.stringify(record)).not.toContain(bakery.originalRequest);
