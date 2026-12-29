@@ -78,6 +78,24 @@ it("retains drafts while skipped and commits only on approval", () => {
     "When does the site need to go live?",
   );
 });
+it("advances on approval with the next draft and evidence selection intact", () => {
+  open();
+  change("Review questions", "Q-07");
+  change("Your answer", "Draft payment instructions");
+  change("Review questions", "Q-06");
+  click("Flexible launch");
+  click("Approve answer");
+  expect(useProjectStore.getState().ui).toMatchObject({
+    activeQuestionId: "Q-07",
+    selectedRequirementId: "R-07",
+  });
+  expect(screen.getByDisplayValue("Draft payment instructions")).toBeTruthy();
+  change("Review questions", "Q-06");
+  click("Flexible launch");
+  click("Approve answer");
+  expect(useProjectStore.getState().ui.activeQuestionId).toBe("Q-06");
+  expect(current().decisions).toHaveLength(1);
+});
 it("excludes with a reason and restores the unanswered question", () => {
   open();
   click("Exclude R-06");
@@ -166,6 +184,7 @@ it.each(["R-06", "R-05"])(
     open();
     click("Flexible launch");
     click("Approve answer");
+    change("Review questions", "Q-06");
     const original = intelligenceClient.clarifyRequirement;
     vi.spyOn(intelligenceClient, "clarifyRequirement").mockImplementation(
       async (input) => {
@@ -227,6 +246,7 @@ it("previews only explicitly selected deliverables before adding them to scope",
   expect(screen.getByText("Added to scope")).toBeTruthy();
   expect(brief(current())).not.toContain("Launch report");
   click("Approve proposal");
+  expect(useProjectStore.getState().ui.activeQuestionId).toBe("Q-07");
   expect(brief(current())).toContain("[ ] Launch report");
   expect(brief(current())).not.toContain("Staff training");
 });
