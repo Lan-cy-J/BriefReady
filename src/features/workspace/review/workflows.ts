@@ -1,10 +1,13 @@
 import type { Project, Screen } from "@/shared/contracts";
+import { savedConnection } from "@/shared/domain/combined";
+import { currentAlternative } from "@/shared/domain/workflowOptions";
 
 // Resolve only decisions already exposed as individual client review items.
 export function selectedWorkflows(
   project: Project,
   items: { id: string; detail: string }[],
 ) {
+  const connection = savedConnection(project);
   return project.simulations.flatMap((sim) => {
     const { questionId, requirementId, simulationType } = sim;
     const itemId = "q/" + questionId;
@@ -14,9 +17,7 @@ export function selectedWorkflows(
     const decision = project.decisions.findLast(
       (d) => d.questionId === questionId,
     );
-    const option = sim.alternatives.find(
-      (a) => a.id === decision?.alternativeId,
-    );
+    const option = currentAlternative(project, sim);
     if (
       !question?.answer ||
       !decision ||
@@ -64,6 +65,9 @@ export function selectedWorkflows(
     return [
       {
         simulationId: sim.id,
+        ...(connection?.dependencies.some((d) => d.questionId === questionId)
+          ? { paymentTiming: connection.combinedTiming }
+          : {}),
         alternativeId: option.id,
         simulationType,
         questionId,

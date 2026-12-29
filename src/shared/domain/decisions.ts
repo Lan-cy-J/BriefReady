@@ -36,6 +36,7 @@ export function answer(
   value: string,
   a?: Alternative,
   optionId?: string,
+  batch?: { decisionId: string },
 ) {
   const q = p.questions.find((q) => q.id === id);
   const r = p.requirements.find((r) => r.id === q?.requirementId);
@@ -84,7 +85,7 @@ export function answer(
     return "note";
   }
   p.decisions.push({
-    id: crypto.randomUUID(),
+    id: batch?.decisionId ?? crypto.randomUUID(),
     requirementId: r.id,
     questionId: id,
     previousValue: q.answer ?? r.evidence[0]?.quote ?? r.title,
@@ -104,5 +105,5 @@ export function answer(
   r.description = value;
   r.origin = source;
   r.updatedAt = p.updatedAt;
-  reconcile(p);
+  if (!batch) reconcile(p);
 }

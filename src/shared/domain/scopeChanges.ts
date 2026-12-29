@@ -6,6 +6,8 @@ import {
   type ChangeSet,
 } from "../contracts/scopeChange";
 import { answer } from "./decisions";
+import { normal } from "./followUp";
+import { paymentMethod } from "./workflowOptions";
 import { reconcile } from "./dependencies";
 import { differences } from "./preview";
 import { currentScope, includedDeliverables } from "./scope";
@@ -70,8 +72,15 @@ export function revise(p: Project, input: ChangeSet, a: Agreement) {
     const key = c.target || c.value.trim().toLowerCase();
     if (used.has(key)) throw Error("Choose one change per item.");
     used.add(key);
-    if (c.kind === "addition" && c.workflow)
-      throw Error("Invalid workflow association.");
+    if (
+      c.workflow &&
+      (!c.target.startsWith("q/") ||
+        c.kind === "removal" ||
+        [c.value, c.quote].some(
+          (text) => paymentMethod(text) && paymentMethod(text) !== c.workflow,
+        ))
+    )
+      throw Error("Ambiguous or invalid workflow association.");
     const remove = c.kind === "removal";
     if (c.target === "criteria") {
       d.acceptanceCriteria = remove ? "" : c.value;
@@ -156,6 +165,10 @@ export function revise(p: Project, input: ChangeSet, a: Agreement) {
     if (r.status === "excluded" && c.kind !== "contradiction")
       throw Error(
         "Confirm the exclusion reversal before changing this requirement.",
+      );
+    if (r.combinedTiming && !remove)
+      throw Error(
+        "Change payment timing in the connected workflow to review its effects.",
       );
     if (remove) {
       r.previousStatus = r.status;
@@ -242,9 +255,27 @@ export function revise(p: Project, input: ChangeSet, a: Agreement) {
       r.updatedAt = stamp;
       delete r.exclusionReason;
     }
-    if (!remove && !c.workflow)
+    if (!remove)
       for (const question of c.questions) {
-        if (d.questions.some((x) => x.question === question)) continue;
+        const dependencies =
+          c.workflow && q
+            ? [
+                {
+                  questionId: q.id,
+                  alternativeId: d.decisions.findLast(
+                    (x) => x.questionId === q.id,
+                  )!.alternativeId!,
+                },
+              ]
+            : [];
+        if (
+          d.questions.some(
+            (x) =>
+              x.status !== "inactive" &&
+              normal(x.question) === normal(question),
+          )
+        )
+          continue;
         const rid = crypto.randomUUID(),
           qid = crypto.randomUUID();
         d.requirements.push({
@@ -259,7 +290,8 @@ export function revise(p: Project, input: ChangeSet, a: Agreement) {
           applicability: true,
           linkedQuestionIds: [qid],
           capabilityId: r.id,
-          dependencies: [],
+          generatedFollowUp: true,
+          dependencies,
           createdAt: stamp,
           updatedAt: stamp,
           evidence: [],
@@ -273,7 +305,7 @@ export function revise(p: Project, input: ChangeSet, a: Agreement) {
           allowCustomAnswer: true,
           suggestedAnswers: [],
           status: "pending",
-          dependencies: [],
+          dependencies,
           createdAt: stamp,
         });
       }

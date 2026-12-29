@@ -31,7 +31,7 @@ Open the local address printed by Next.js. This path uses built-in examples and 
 
 When both booking and payment are active and unambiguous, select **Try together**. These are proposed connections. Try reviewed booking and integrated checkout, then switch payment timing and compare rejection outcomes. Instant booking with approval-dependent payment is flagged for clarification. A project with only one family uses its own options. Other workflow families use the existing screen renderer. Separate sample scenarios are always labelled.
 
-ProjectFlow.tsx reads the canonical project. projectPlan.ts checks active IDs and maps screen types to a proposed sequence. ProjectRun.tsx runs local example actions. The project preview resets on exit or revision changes. Only the separate sample mode resumes after refresh. Each impact uses the shared previewWorkflowImpact against the same revision. Combined scoring and approval require a shared transition. No project text is sent to an external service by this view.
+ProjectFlow reads the canonical project. The shared workflow plan follows reachable screens. ProjectRun rehearses sample actions locally. **Approve combined workflow** saves both choices and payment timing in one draft revision. Preview and approval reconcile the same dependencies before calculating weighted readiness. Reopening restores the approved choices. A new client review is required for agreement.
 
 ProjectFlow.test.tsx exercises real store actions, a synthetic dual-workflow project marked live, changed deliverables and invalid references. It does not call Groq.
 
@@ -41,7 +41,7 @@ ProjectFlow.test.tsx exercises real store actions, a synthetic dual-workflow pro
 - journey.ts defines the sample catalog, allowed events, progress map and derived status. Controls and transitions check the actor and current step. Invalid and repeated events leave the journey unchanged.
 - Connected.tsx tracks a local sequence for undo and replay. Scope.tsx and policies.ts explain dependencies, questions and deliverables. Each policy tests one explicit example constraint. These checks do not analyse arbitrary client text.
 - checkpoint.ts records only fixed sample selections and completed steps under a versioned project and simulation key in sessionStorage. On refresh, reopen the same question and connected demo in the same tab. Valid steps replay to the next actor. The workspace and dialog are not automatically reopened. Restart or Single workflow clears the run. Corrupt or unavailable storage cannot block a new run. Constraints and saved demo choices are temporary.
-- No real payments, messages, approvals or project changes occur. Existing single workflow callbacks remain separate. The connected demo never adds readiness percentages together.
+- Sample actions never charge customers or change a project. Existing single workflow callbacks remain separate.
 
 ## Verification
 
@@ -65,9 +65,9 @@ Connected.test.tsx covers paid rejection, refund and replay, failure and retry, 
 | Use a narrow phone screen or keyboard                | Controls remain reachable and the table wraps             |
 | Close the connected demo                             | The project brief and readiness remain unchanged          |
 
-## Remaining team integration
+## Payment timing
 
-Expose a direct entry in the workspace, supply verified links between real project decisions, and use a shared preview for combined effects. Route explicit approval through the project revision and client review history. Test with live projects and conflicting revisions before describing these as shipped capabilities.
+Manual approval with checkout supports payment before or after staff review. Payment links require review first. Instant booking needs checkout at confirmation. Rejected paid bookings raise a refund question. The rehearsal does not decide refund terms. Independent checkout questions remain in scope even when unpaid rejection needs no refund.
 
 ## Client feedback in the project preview
 
@@ -87,7 +87,7 @@ Use a checkout containing the review replay changes from PR #13. For local devel
 4. Check that the approval count has not changed. Use a demo name on a disposable test link to approve a decision separately under **Scope & decisions**. In the original browser refresh **Client feedback** on the saved option. Try another option and verify the vote stays with the original.
 5. Revoke the disposable link and reload its client page. The client should lose access and the owner should retain history.
 
-The role label and booking and payment statuses show which action is next. Switching timing starts a new rehearsal. **Unlink workflows** returns to individual review. Payment timing is temporary. A combined score and a single approval for both choices still require a shared store transition.
+The role label and booking and payment statuses show which action is next. Switching timing starts a new rehearsal. **Unlink workflows** returns to individual review. Only explicit draft approval saves timing.
 
 ### Release checks
 

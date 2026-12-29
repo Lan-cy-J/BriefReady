@@ -1,5 +1,21 @@
 import { z } from "zod";
-import { id } from "./requirement";
+import { id, paymentTiming } from "./requirement";
+export const combinedSelection = z.strictObject({
+  projectId: id,
+  baseRevision: z.int().positive(),
+  paymentTiming,
+  selections: z
+    .array(
+      z.strictObject({
+        simulationId: id,
+        questionId: id,
+        requirementId: id,
+        alternativeId: id,
+      }),
+    )
+    .length(2),
+});
+export type CombinedSelection = z.infer<typeof combinedSelection>;
 export const simulationType = z.enum([
   "payment",
   "booking",
