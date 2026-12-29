@@ -104,7 +104,8 @@ export function feedbackFor(
     requirement.status === "approved" &&
     question.status === "answered" &&
     item.title === requirement.title &&
-    item.detail === question.question + " — " + option.proposedDecision;
+    (item.detail === question.question + " — " + option.proposedDecision ||
+      (shared?.length === 1 && item.detail === option.proposedDecision));
   const votes = data.events.filter(
     (e) => e.kind !== "agreed" && e.kind !== "answer" && e.id === target?.id,
   );

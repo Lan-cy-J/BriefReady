@@ -1,4 +1,5 @@
 import { ClientFeedback } from "./ClientFeedback";
+import { revisedQuestion } from "@/shared/domain/scope";
 import { useState, useLayoutEffect, useRef, useMemo } from "react";
 import { ArrowLeft, GitBranch, SlidersHorizontal, Play, ChartNoAxesColumn } from "lucide-react";
 import type {
@@ -98,7 +99,7 @@ function Impact({ p, pick: { flow, option } }: { p: Project; pick: Picked }) {
         {requirement.id} · {requirement.status}
       </div>
       <h3>{option.title}</h3>
-      <p>{question.question}</p>
+      {!revisedQuestion(p, question.id) && <p>{question.question}</p>}
       {question.answer && <p>Current answer · {question.answer}</p>}
       {!result ? (
         <p role="alert">
@@ -143,7 +144,11 @@ function Impact({ p, pick: { flow, option } }: { p: Project; pick: Picked }) {
             label="Linked questions"
             items={follow
               .filter((q) => !result.newQuestions.includes(q.question))
-              .map((q) => q.question + (q.answer ? " — " + q.answer : ""))}
+              .map((q) =>
+                q.answer && revisedQuestion(p, q.id)
+                  ? q.answer
+                  : q.question + (q.answer ? " — " + q.answer : ""),
+              )}
           />
           <details>
             <summary>Why readiness changes</summary>

@@ -208,10 +208,16 @@ it("matches explicit workflow IDs and preserves legacy text matching", async () 
   const pick = { flow, option: flow.options.find((a) => a.id === "review")! };
   const matches = () => feedbackFor(data, active().revision, pick).matches;
   expect(matches()).toBe(true);
+  const item = data.brief.items.find((i) => i.id === "q/" + flow.question.id)!;
+  const original = item.detail;
+  item.detail = pick.option.proposedDecision;
+  expect(matches()).toBe(true);
   data.brief.workflows![0].alternativeId = "stale-id";
   expect(matches()).toBe(false);
   data.brief.workflows = [];
   expect(matches()).toBe(false);
   delete data.brief.workflows;
+  expect(matches()).toBe(false);
+  item.detail = original;
   expect(matches()).toBe(true);
 });

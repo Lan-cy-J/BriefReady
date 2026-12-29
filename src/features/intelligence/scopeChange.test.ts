@@ -3,7 +3,7 @@ import { decode, detect } from "./scopeChange";
 import { bakery } from "@/shared/fixtures/bakery";
 import { branding } from "@/shared/fixtures/branding";
 import { brief as exported } from "@/features/workspace/format";
-import { snapshot } from "@/features/workspace/review/model";
+import { agreedBrief, snapshot } from "@/features/workspace/review/model";
 import { revise } from "@/shared/domain/scopeChanges";
 import { restore, serialize } from "@/shared/store/persistence";
 import { readiness } from "@/shared/domain/readiness";
@@ -258,6 +258,57 @@ it.each([{ target: 999 }, { affected: [-1] }, { quote: "invented payment" }])(
     ).toThrow();
   },
 );
+it("separates a revised answer from its original prompt and rejected alternatives", () => {
+  const draft = structuredClone(bakery);
+  const q = draft.questions.find((x) => x.id === "Q-06")!;
+  q.question = "Is 15 March 2027 the final delivery deadline?";
+  answer(draft, q.id, "15 March 2027");
+  const before = snapshot(draft);
+  const old = structuredClone(before);
+  const value = "Deliver by 22 March 2027";
+  const s = proposal();
+  s.message = value + " or 30 March 2027";
+  s.projectId = draft.id;
+  s.revision = s.baseline = draft.revision;
+  s.changes = decode(before, s.message, {
+    changes: [
+      {
+        ...row,
+        workflow: "",
+        title: "Delivery deadline",
+        quote: value,
+        value,
+        target: before.items.findIndex((i) => i.id === "q/" + q.id) + 1,
+      },
+    ],
+  });
+  s.changes[0].choice = "accepted";
+  s.changes.push({
+    ...s.changes[0],
+    choice: "rejected",
+    quote: "30 March 2027",
+    value: "30 March 2027",
+  });
+  const { next } = revise(draft, s, { ...a, brief: before });
+  const fresh = snapshot(restore(serialize([next]))[0]);
+  expect(fresh.items.find((i) => i.id === "q/" + q.id)?.detail).toBe(value);
+  const download = agreedBrief({
+    brief: fresh,
+    created: a.at,
+    revoked: false,
+    events: [{ kind: "agreed", name: "QA", at: a.at }],
+  });
+  expect(download).toContain(value);
+  expect(download).not.toMatch(/15 March|30 March/);
+  expect(exported(next)).toContain(value);
+  expect(exported(next)).not.toContain("30 March");
+  expect(next.decisions.at(-1)?.supersedes).toBe(draft.decisions[0].id);
+  expect(next.requirements.map((r) => r.evidence)).toEqual(
+    draft.requirements.map((r) => r.evidence),
+  );
+  expect(next.questions.find((x) => x.id === q.id)?.question).toBe(q.question);
+  expect(before).toEqual(old);
+});
 it("previews selective replacement and preserves history on reload", () => {
   const staleLink = proposal();
   staleLink.changes[0].workflow = "link";

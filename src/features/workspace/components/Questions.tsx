@@ -1,4 +1,5 @@
 import { answerOptions } from "@/shared/domain/workflowOptions";
+import { revisedQuestion } from "@/shared/domain/scope";
 import { useRetryCountdown } from "../useRetryCountdown";
 import { Reconsideration } from "./ExclusionActions";
 import { displayId } from "../format";
@@ -80,8 +81,21 @@ export function Questions({
           <div className="mono blue">
             {displayId(p, q.requirementId)} / {q.priority} priority
           </div>
-          <h2 aria-live="polite">{q.question}</h2>
-          <p className="muted">{q.rationale}</p>
+          {q.answer && revisedQuestion(p, q.id) ? (
+            <>
+              <h2 aria-live="polite">Current decision</h2>
+              <details>
+                <summary>Original clarification</summary>
+                <p>{q.question}</p>
+                <p className="muted">{q.rationale}</p>
+              </details>
+            </>
+          ) : (
+            <>
+              <h2 aria-live="polite">{q.question}</h2>
+              <p className="muted">{q.rationale}</p>
+            </>
+          )}
           {q.answer && <p className="green my-3">Approved · {q.answer}</p>}
           {!!notes.length && (
             <details className="mt-3">

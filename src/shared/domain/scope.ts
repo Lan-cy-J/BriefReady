@@ -1,5 +1,20 @@
 import type { Project, Requirement } from "@/shared/contracts";
 
+// The saved prompt belongs to the original clarification, even after a replacement.
+export function revisedQuestion(p: Project, id: string) {
+  return p.scopeReviews?.some(
+    (review) =>
+      review.finished &&
+      review.changes.some(
+        (c) =>
+          c.choice === "accepted" &&
+          c.target === "q/" + id &&
+          c.kind !== "removal" &&
+          c.kind !== "no_change",
+      ),
+  );
+}
+
 export const activeRequirement = (r: Requirement) =>
   r.applicability && r.status !== "excluded";
 
