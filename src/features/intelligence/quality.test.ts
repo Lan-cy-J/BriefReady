@@ -56,6 +56,55 @@ const data = {
     row("Publishing", null, "Publish directly?", "content_management", 4),
   ],
 };
+it.each([
+  ["Deliver one SVG file by 15 March 2027.", "15 March 2027"],
+  ["Launch by 15 March 2027.", "15 March 2027"],
+  ["Publish by 2028-02-29.", "2028-02-29"],
+  ["Final deadline: July 8, 2028.", "July 8, 2028"],
+])("repairs a redundant deadline confirmation for %s", (source, date) => {
+  const p = buildProject(source, {
+    ...data,
+    requirements: [
+      {
+        ...row(
+          "Deadline",
+          date,
+          "Is " + date + " the final delivery deadline?",
+        ),
+        category: "deadline",
+      },
+    ],
+  });
+  expect(p.requirements[0]).toMatchObject({
+    status: "confirmed",
+    evidence: [{ quote: date }],
+  });
+  expect(p.objective).toContain(date);
+  expect(p.questions).toHaveLength(0);
+  expect(p.decisions).toHaveLength(0);
+});
+it.each([
+  "Hopefully by March",
+  "ASAP",
+  "Around March",
+  "Launch hopefully by 15 March 2027.",
+  "Launch by 15 March 2027 if assets arrive.",
+  "Launch by 15 March 2027. Launch by 22 March 2027.",
+  "Launch by 15 March 2027. The launch date is provisional.",
+  "Launch by 31 February 2027.",
+])("retains an uncertain or conflicting date for %s", (source) => {
+  const p = buildProject(source, {
+    ...data,
+    requirements: [
+      {
+        ...row("Deadline", source, "Is the deadline final?"),
+        category: "deadline",
+      },
+    ],
+  });
+  expect(p.requirements[0].status).toBe("unclear");
+  expect(p.questions[0].status).toBe("pending");
+});
 it("normalizes independent numbering and separates compound preferences with exact spans", () => {
   const p = buildProject("Build a website. Make it premium and intuitive.", {
     ...data,

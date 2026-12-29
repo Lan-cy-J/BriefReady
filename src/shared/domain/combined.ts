@@ -19,7 +19,7 @@ const effects = {
     output:
       "Track payments on pending bookings and show refund status after rejection",
     question:
-      "What refund terms apply to rejected paid bookings, and who authorizes them?",
+      "For rejected paid bookings, does the standard refund policy apply or are there exceptions, and who authorizes any refund?",
     consequence:
       "Staff may reject a paid booking. Refund responsibility and terms remain open until clarified.",
   },

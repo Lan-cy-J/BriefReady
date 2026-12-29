@@ -1,5 +1,6 @@
 import type { Project, Screen } from "@/shared/contracts";
 import { savedConnection } from "@/shared/domain/combined";
+import { revisedQuestion } from "@/shared/domain/scope";
 import { currentAlternative } from "@/shared/domain/workflowOptions";
 
 // Resolve only decisions already exposed as individual client review items.
@@ -27,7 +28,11 @@ export function selectedWorkflows(
       !items.some(
         (i) =>
           i.id === itemId &&
-          i.detail === question.question + " — " + option.proposedDecision,
+          i.detail ===
+            (revisedQuestion(project, questionId)
+              ? ""
+              : question.question + " — ") +
+              option.proposedDecision,
       ) ||
       project.simulations
         .flatMap((s) => s.alternatives)

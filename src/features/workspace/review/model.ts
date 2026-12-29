@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Project } from "@/shared/contracts";
 import {
   currentScope,
+  revisedQuestion,
   objectiveNeedsReview,
   reviewRequired,
   includedDeliverables,
@@ -29,8 +30,7 @@ export function snapshot(p: Project) {
             ...base,
             id: "q/" + q.id,
             detail:
-              q.question +
-              " — " +
+              (revisedQuestion(p, q.id) ? "" : q.question + " — ") +
               (decision?.selectedValue || q.answer || r.description),
           };
         });

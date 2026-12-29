@@ -1,4 +1,5 @@
 import { answerOptions } from "@/shared/domain/workflowOptions";
+import { revisedQuestion } from "@/shared/domain/scope";
 import { useRetryCountdown } from "../useRetryCountdown";
 import { Reconsideration } from "./ExclusionActions";
 import { displayId } from "../format";
@@ -6,7 +7,11 @@ import { useEffect, useRef, useState } from "react";
 
 import { ProposalReview } from "./ProposalReview";
 import { PanelsTopLeft, Copy } from "lucide-react";
-import { useProjectStore, pendingQuestions } from "@/shared/store";
+import {
+  activeProject,
+  useProjectStore,
+  pendingQuestions,
+} from "@/shared/store";
 import type { Project } from "@/shared/contracts";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
@@ -43,6 +48,35 @@ export function Questions({
   const pending = pendingQuestions(p);
   const previewTrigger = useRef<HTMLButtonElement>(null);
   const picker = useRef<HTMLSelectElement>(null);
+  function afterApproval() {
+    const state = useProjectStore.getState();
+    const updated = activeProject(state);
+    if (
+      !q ||
+      updated?.id !== p.id ||
+      updated.revision === p.revision ||
+      state.ui.activeQuestionId !== q.id
+    )
+      return;
+    const approved = updated.decisions.some(
+      (d) => d.questionId === q.id && d.revision === updated.revision,
+    );
+    if (!approved) return;
+    set({ ...drafts, [q.id]: { text: "" } });
+    const index = updated.questions.findIndex((x) => x.id === q.id);
+    const remaining = [
+      ...updated.questions.slice(index + 1),
+      ...updated.questions.slice(0, index),
+    ];
+    const next =
+      remaining.find(
+        (x) => x.status === "pending" && !list.some((old) => old.id === x.id),
+      ) ??
+      remaining.find((x) => x.status === "pending") ??
+      remaining.find((x) => x.status === "skipped");
+    if (next) state.selectQuestion(next.id);
+    picker.current?.focus();
+  }
   const previewOpen = !!s.ui.activeSimulationId;
   const wasOpen = useRef(false);
   useEffect(() => {
@@ -80,8 +114,21 @@ export function Questions({
           <div className="mono blue">
             {displayId(p, q.requirementId)} / {q.priority} priority
           </div>
-          <h2 aria-live="polite">{q.question}</h2>
-          <p className="muted">{q.rationale}</p>
+          {q.answer && revisedQuestion(p, q.id) ? (
+            <>
+              <h2 aria-live="polite">Current decision</h2>
+              <details>
+                <summary>Original clarification</summary>
+                <p>{q.question}</p>
+                <p className="muted">{q.rationale}</p>
+              </details>
+            </>
+          ) : (
+            <>
+              <h2 aria-live="polite">{q.question}</h2>
+              <p className="muted">{q.rationale}</p>
+            </>
+          )}
           {q.answer && <p className="green my-3">Approved · {q.answer}</p>}
           {!!notes.length && (
             <details className="mt-3">
@@ -106,10 +153,7 @@ export function Questions({
               project={p}
               task={review}
               key={review.requestId}
-              onDone={() => {
-                set({ ...drafts, [q.id]: { text: "" } });
-                picker.current?.focus();
-              }}
+              onDone={afterApproval}
             />
           ) : (
             <>
@@ -189,7 +233,7 @@ export function Questions({
                         onClick={() => {
                           if (review) s.rejectClarification(review.requestId);
                           s.answerQuestion(q.id, chosen.label, chosen.id);
-                          set({ ...drafts, [q.id]: { text: "" } });
+                          afterApproval();
                         }}
                       >
                         {chosen.resolutionStatus === "unresolved" ||

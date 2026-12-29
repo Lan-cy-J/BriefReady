@@ -199,6 +199,7 @@ export function revise(p: Project, input: ChangeSet, a: Agreement) {
         undefined
       )
         throw Error("Already applied or unresolved decision.");
+      if (!sim && c.title.trim()) r.title = c.title;
       option?.scopeImpact.potentialRisks.forEach((x) => workflowRisks.add(x));
       option?.scopeImpact.dependencies.forEach((x) => dependencies.add(x));
     } else {

@@ -1,11 +1,7 @@
 import { displayId } from "../format";
 import { useState } from "react";
 import type { Project, ProjectUIState } from "@/shared/contracts";
-import {
-  useProjectStore,
-  activeProject,
-  pendingQuestions,
-} from "@/shared/store";
+import { useProjectStore } from "@/shared/store";
 import { Button } from "@/components/ui/button";
 import styles from "../workspace.module.css";
 
@@ -83,20 +79,7 @@ export function ProposalReview({
   const proposalId = proposal.proposalId;
   function approve() {
     approveClarification(proposalId, replace, selected);
-    const state = useProjectStore.getState(),
-      updated = activeProject(state);
-    if (
-      !updated ||
-      updated.id !== project.id ||
-      state.ui.clarification ||
-      updated.revision === project.revision
-    )
-      return;
     onDone();
-    const next = pendingQuestions(updated).find((q) =>
-      impact?.newlyApplicableQuestions.some((x) => x.id === q.id),
-    );
-    if (next) state.selectQuestion(next.id);
   }
   return (
     <div className={styles.review}>
