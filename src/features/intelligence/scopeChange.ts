@@ -1,3 +1,4 @@
+import { paymentMethod } from "@/shared/domain/workflowOptions";
 import { z } from "zod";
 import {
   kind,
@@ -141,6 +142,17 @@ export function decode(b: Baseline, m: string, raw: unknown) {
       status: "open",
       occurrence: 1,
     })!.quote;
+    // A replaced method can appear in the evidence. Never apply a provider
+    // tag that contradicts the affirmative replacement shown to the reviewer.
+    if (
+      c.workflow &&
+      [value, quote].some(
+        (text) => paymentMethod(text) && paymentMethod(text) !== c.workflow,
+      )
+    )
+      throw new InvalidChange(
+        "Payment workflow must match the requested replacement.",
+      );
     return change.parse({
       ...c,
       kind: category,
@@ -171,16 +183,17 @@ function mock(b: Baseline, m: string) {
       .split(/(?<=[.!?])\s+|\n+|\s+and\s+(?=allow|add|remove|change|delete)/i)
       .filter((s) => s.trim())
       .map((quote) => {
-        const checkout = /checkout|pay directly/i.test(quote);
-        const workflow = checkout
-          ? "checkout"
-          : /payment links?/i.test(quote)
-            ? "link"
-            : "";
+        const workflow = paymentMethod(quote);
+        const checkout = workflow === "checkout";
         const tokens = quote.toLowerCase().match(/[a-z]{4,}/g) ?? [];
+        const paymentRows = b.workflows?.filter(
+          (w) => w.simulationType === "payment",
+        );
         const index = data.findIndex((x) =>
           workflow
-            ? x.id.startsWith("q/") && /pay|checkout/i.test(x.text)
+            ? paymentRows?.length
+              ? paymentRows.length === 1 && paymentRows[0].itemId === x.id
+              : x.id.startsWith("q/") && /pay|checkout/i.test(x.text)
             : tokens.some(
                 (t) =>
                   ![

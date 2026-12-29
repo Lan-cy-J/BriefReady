@@ -48,6 +48,7 @@ export const proposalChange = z.object({
 export type ChangeSet = z.infer<typeof proposalChange>;
 export type Change = z.infer<typeof change>;
 export type Baseline = {
+  workflows?: { simulationType: string; itemId: string }[];
   title: string;
   revision: number;
   objective: string;

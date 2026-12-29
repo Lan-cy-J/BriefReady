@@ -207,6 +207,49 @@ function proposal(): ChangeSet {
     })),
   };
 }
+it("rejects an old link tag attached to a checkout replacement", () => {
+  expect(() =>
+    decode(brief, client, { changes: [{ ...row, workflow: "link" }] }),
+  ).toThrow(/replacement/);
+});
+it("keeps a historical answer separate from a new follow-up and restores the original context", () => {
+  const draft = structuredClone(p);
+  const historical = draft.questions.find((q) =>
+    q.dependencies.some((dep) => dep.alternativeId === "cart"),
+  )!;
+  const cart = sim.alternatives[1];
+  answer(draft, sim.questionId, cart.proposedDecision, cart);
+  answer(draft, historical.id, "Earlier provider");
+  answer(draft, sim.questionId, link.proposedDecision, link);
+  expect(historical.status).toBe("inactive");
+  const s = proposal();
+  s.changes = [
+    {
+      ...s.changes[0],
+      kind: "addition",
+      target: "",
+      before: "",
+      workflow: "",
+      title: "Separate billing",
+      value: "Separate billing",
+      questions: [historical.question, historical.question.toUpperCase()],
+    },
+  ];
+  const next = revise(draft, s, a).next;
+  const active = () =>
+    next.questions.filter(
+      (q) => q.question === historical.question && q.status !== "inactive",
+    );
+  expect(active()).toHaveLength(1);
+  const fresh = active()[0];
+  expect(fresh.id).not.toBe(historical.id);
+  expect(fresh.answer).toBeUndefined();
+  answer(next, sim.questionId, cart.proposedDecision, cart);
+  expect(active().map((q) => q.id)).toEqual([historical.id]);
+  expect(active()[0].answer).toBe("Earlier provider");
+  answer(next, sim.questionId, link.proposedDecision, link);
+  expect(active()).toEqual([fresh]);
+});
 it.each([{ target: 999 }, { affected: [-1] }, { quote: "invented payment" }])(
   "rejects unsupported output %o",
   (patch) => {
@@ -216,6 +259,9 @@ it.each([{ target: 999 }, { affected: [-1] }, { quote: "invented payment" }])(
   },
 );
 it("previews selective replacement and preserves history on reload", () => {
+  const staleLink = proposal();
+  staleLink.changes[0].workflow = "link";
+  expect(() => revise(p, staleLink, a)).toThrow(/workflow association/);
   const old = structuredClone({ p, a }),
     s = proposal();
   s.changes.push({ ...s.changes[0], choice: "rejected", kind: "removal" });

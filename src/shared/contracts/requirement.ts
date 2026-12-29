@@ -41,6 +41,7 @@ export function locate(
   };
 }
 export const condition = z.object({ questionId: id, alternativeId: id });
+export const paymentTiming = z.enum(["before", "after", "instant"]);
 const status = z.enum([
   "confirmed",
   "approved",
@@ -65,6 +66,8 @@ export const requirement = z
     applicability: z.boolean(),
     exclusionReason: id.optional(),
     capabilityId: id.optional(),
+    combinedTiming: paymentTiming.optional(),
+    generatedFollowUp: z.boolean().optional(),
     parentDecisionId: id.optional(),
     previousStatus: status.optional(),
     createdAt: id,

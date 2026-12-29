@@ -5,21 +5,28 @@ import {
 } from "@/shared/domain/scope";
 import { dependencyOrder, type Project } from "@/shared/contracts";
 import { normal } from "./followUp";
+import { currentAlternative } from "./workflowOptions";
+
+export function latestConnection(p: Project) {
+  const connections = new Map(
+    p.requirements.filter((r) => r.combinedTiming).map((r) => [r.id, r]),
+  );
+  const decision = p.decisions.findLast(
+    (d) => d.source === "simulation" && connections.has(d.requirementId),
+  );
+  return decision && connections.get(decision.requirementId);
+}
 // Run on a private transaction draft. Keep inactive answers for later restoration.
 export function reconcile(p: Project) {
+  const connection = latestConnection(p);
   const matches = (deps: Project["questions"][number]["dependencies"]) =>
-    deps.every((d) => {
-      const q = p.questions.find((q) => q.id === d.questionId);
-      return (
-        q?.status === "answered" &&
-        !!q.answer &&
-        p.requirements.some(
-          (r) => r.id === q.requirementId && r.status === "approved",
-        ) &&
-        p.decisions.findLast((x) => x.questionId === d.questionId)
-          ?.alternativeId === d.alternativeId
-      );
-    });
+    deps.every((d) =>
+      p.simulations.some(
+        (s) =>
+          s.questionId === d.questionId &&
+          currentAlternative(p, s)?.id === d.alternativeId,
+      ),
+    );
   const order = dependencyOrder(p);
   if (!order) throw Error("Invalid or circular dependencies");
   for (const id of order) {
@@ -28,6 +35,7 @@ export function reconcile(p: Project) {
     const current =
       parent && p.decisions.findLast((d) => d.questionId === parent.questionId);
     r.applicability =
+      (!r.combinedTiming || r === connection) &&
       (!r.capabilityId ||
         p.requirements.some(
           (x) => x.id === r.capabilityId && activeRequirement(x),
@@ -59,6 +67,29 @@ export function reconcile(p: Project) {
       else if (q.status === "inactive")
         q.status = q.answer ? "answered" : "pending";
     }
+  }
+  // Give an applicable native question priority over equivalent generated
+  // follow-ups. Keep each context's answer and identity intact for reversal.
+  const seen = new Set(
+    p.questions
+      .filter(
+        (q) =>
+          q.status !== "inactive" &&
+          !p.requirements.find((r) => r.id === q.requirementId)
+            ?.generatedFollowUp,
+      )
+      .map((q) => normal(q.question)),
+  );
+  for (const r of p.requirements.filter(
+    (r) => r.generatedFollowUp && r.applicability,
+  )) {
+    const q = p.questions.find((q) => q.requirementId === r.id);
+    if (!q || q.status === "inactive") continue;
+    const key = normal(q.question);
+    if (seen.has(key)) {
+      q.status = "inactive";
+      r.applicability = false;
+    } else seen.add(key);
   }
   for (const d of p.deliverables)
     if (d.parentDecisionId) {
