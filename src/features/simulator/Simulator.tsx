@@ -107,7 +107,7 @@ function Review({
         {mode === "project" ? (
           <ProjectFlow
             key={JSON.stringify([project?.id, project?.revision, s.id])}
-            preferSaved={!pickedHere && alternativeId === s.alternatives[0]?.id}
+            preferSaved={!pickedHere}
             project={project}
             simulation={s}
             alternativeId={alternativeId}

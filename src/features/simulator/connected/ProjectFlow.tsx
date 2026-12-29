@@ -1,8 +1,17 @@
 import { ClientFeedback } from "./ClientFeedback";
 import { useState, useLayoutEffect, useRef, useMemo } from "react";
 import { ArrowLeft, GitBranch } from "lucide-react";
-import type { Project, Simulation } from "@/shared/contracts";
-import { includedDeliverables } from "@/shared/store";
+import type {
+  CombinedSelection,
+  Project,
+  Simulation,
+} from "@/shared/contracts";
+import {
+  includedDeliverables,
+  previewCombinedWorkflowImpact,
+  savedConnection,
+  useProjectStore,
+} from "@/shared/store";
 import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { ImpactComparison } from "../components/ImpactComparison";
@@ -150,6 +159,122 @@ function Impact({ p, pick: { flow, option } }: { p: Project; pick: Picked }) {
   );
 }
 
+function CombinedImpact({
+  p,
+  picks,
+  timing,
+}: {
+  p: Project;
+  picks: Picked[];
+  timing: CombinedSelection["paymentTiming"];
+}) {
+  const approve = useProjectStore((s) => s.approveCombinedWorkflow);
+  const pending = useRef<AbortController | null>(null);
+  useLayoutEffect(() => () => pending.current?.abort(), []);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const selection: CombinedSelection = {
+    projectId: p.id,
+    baseRevision: p.revision,
+    paymentTiming: timing,
+    selections: picks.map(({ flow: { simulation: s }, option }) => ({
+      simulationId: s.id,
+      questionId: s.questionId,
+      requirementId: s.requirementId,
+      alternativeId: option.id,
+    })),
+  };
+  let impact;
+  try {
+    impact = previewCombinedWorkflowImpact(p, selection);
+  } catch {
+    return (
+      <p role="alert">
+        Combined impact unavailable. Check both choices or reopen the project.
+      </p>
+    );
+  }
+  const { current, projected } = impact;
+  async function submit() {
+    if (pending.current) return;
+    pending.current = new AbortController();
+    setBusy(true);
+    try {
+      await approve(selection, pending.current.signal);
+    } catch {
+      pending.current = null;
+      setError(
+        "Could not save this combination. Check browser storage, reload and review again.",
+      );
+      setBusy(false);
+    }
+  }
+  return (
+    <section className={c.impact} aria-label="Combined scope">
+      <h3>Combined workflow</h3>
+      <p>
+        {picks.map((x) => x.option.title).join(" + ")} · {impact.timing}
+      </p>
+      <div className={c.numbers} role="status">
+        <div>
+          Readiness
+          <strong>
+            {current.score}% → {projected.score}%
+          </strong>
+        </div>
+        <div>
+          Critical blockers
+          <strong>
+            {current.criticalBlockers.length} →{" "}
+            {projected.criticalBlockers.length}
+          </strong>
+        </div>
+      </div>
+      <Items
+        label="How the workflows interact"
+        items={impact.interactionEffects}
+      />
+      <Items
+        label="Add to scope"
+        items={impact.addedDeliverables.map((d) => d.title)}
+      />
+      <Items
+        label="Remove from scope"
+        items={impact.removedDeliverables.map((d) => d.title)}
+      />
+      <Items
+        label="New questions"
+        items={impact.newlyApplicableQuestions
+          .filter((q) => !q.answer)
+          .map((q) => q.question)}
+      />
+      <Items
+        label="No longer applicable"
+        items={impact.inactiveQuestions.map((q) => q.question)}
+      />
+      <Items
+        label="Critical blockers after approval"
+        items={projected.criticalBlockers.map((r) => r.title)}
+      />
+      <Items label="Dependencies" items={impact.affectedDependencies} />
+      {impact.unchanged ? (
+        <p role="status">Current combined workflow in this draft.</p>
+      ) : (
+        <>
+          <p>
+            Approval updates your draft. Client agreement requires a separate
+            review. The rehearsal is illustrative.
+          </p>
+          <Button disabled={busy} onClick={submit}>
+            {busy ? "Saving…" : "Approve combined workflow"}
+          </Button>
+        </>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </section>
+  );
+}
+
 type Props = {
   preferSaved?: boolean;
   project?: Project;
@@ -168,11 +293,13 @@ export function ProjectFlow({
   sample,
   review,
 }: Props) {
-  // The workspace opens on the first alternative, even for an answered question.
+  const saved = p && savedConnection(p);
   const [id, choose] = useState(preferSaved ? undefined : alternativeId);
-  const [linked, link] = useState(false);
+  const [linked, link] = useState(
+    !!saved?.dependencies.some((d) => d.questionId === s.questionId),
+  );
   const [other, chooseOther] = useState<string>();
-  const [before, timing] = useState(false);
+  const [before, timing] = useState(saved?.combinedTiming === "before");
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => heading.current?.focus({ preventScroll: true }), []);
   const flow = p && workflow(p, s);
@@ -202,7 +329,7 @@ export function ProjectFlow({
         </DialogTitle>
         <DialogDescription>
           {flow
-            ? "Try your project choices with sample actions. Your brief stays unchanged."
+            ? "Try sample actions. Only explicit workflow approval updates the draft."
             : "Reopen an active workflow or try a separate example."}
         </DialogDescription>
       </header>
@@ -279,15 +406,22 @@ export function ProjectFlow({
                 revision={p.revision}
                 picks={picks}
               />
-              {extra && (
-                <p className={c.hint}>
-                  Each estimate uses the saved brief. To review one choice,
-                  uncheck “Try together”. Payment timing is a preview only.
-                </p>
+              {extra && route && !route.conflict ? (
+                <CombinedImpact
+                  key={JSON.stringify([
+                    main.option.id,
+                    extra.option.id,
+                    route.before,
+                  ])}
+                  p={p}
+                  picks={picks}
+                  timing={
+                    route.before ? "before" : route.review ? "after" : "instant"
+                  }
+                />
+              ) : (
+                !extra && <Impact p={p} pick={main} />
               )}
-              {picks.map((pick) => (
-                <Impact key={pick.option.id} p={p} pick={pick} />
-              ))}
             </aside>
           </div>
         )}

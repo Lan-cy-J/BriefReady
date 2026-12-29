@@ -6,7 +6,9 @@ export function WorkflowReplay({
 }: {
   workflows?: SharedWorkflow[];
 }) {
-  const [payFirst, setPayFirst] = useState(false);
+  const [payFirst, setPayFirst] = useState(() =>
+    workflows.some((w) => w.paymentTiming === "before"),
+  );
   const [simulator, setSimulator] =
     useState<typeof import("@/features/simulator")>();
   const [failed, setFailed] = useState(false);
