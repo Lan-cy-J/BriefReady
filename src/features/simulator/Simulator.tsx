@@ -168,7 +168,7 @@ function Review({
                     <small id="journey-hint">
                       {s.simulationType === "booking" ||
                       s.simulationType === "payment"
-                        ? "Try customer and staff actions, compare payment timing and see the scope impact."
+                        ? "Play both sides of a request as customer and staff. Link booking and payment when available."
                         : "Preview this decision or try a booking and payment example."}
                     </small>
                   </span>

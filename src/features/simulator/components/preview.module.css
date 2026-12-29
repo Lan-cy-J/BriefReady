@@ -398,8 +398,9 @@
   padding: 12px 16px;
   margin-bottom: 18px;
   color: #294635;
-  background: #f4f6f3;
-  border: 1px solid #d3dcd2;
+  background: #edf6ef;
+  border: 1px solid #bcd4c4;
+  box-shadow: inset 4px 0 #33694e;
 }
 .connectedEntry:hover {
   border-color: var(--blue);

@@ -1,6 +1,6 @@
 import { ClientFeedback } from "./ClientFeedback";
 import { useState, useLayoutEffect, useRef, useMemo } from "react";
-import { ArrowLeft, GitBranch } from "lucide-react";
+import { ArrowLeft, GitBranch, SlidersHorizontal, Play, ChartNoAxesColumn } from "lucide-react";
 import type {
   CombinedSelection,
   Project,
@@ -212,6 +212,16 @@ function CombinedImpact({
   return (
     <section className={c.impact} aria-label="Combined scope">
       <h3>Combined workflow</h3>
+      {impact.unchanged ? (
+        <p role="status" className={c.saved}>
+          Current combined workflow in this draft.
+        </p>
+      ) : (
+        <p className={c.hint}>
+          Compare your draft with the proposed changes below. You can approve
+          both choices together at the end.
+        </p>
+      )}
       <p>
         {picks.map((x) => x.option.title).join(" + ")} · {impact.timing}
       </p>
@@ -257,13 +267,11 @@ function CombinedImpact({
         items={projected.criticalBlockers.map((r) => r.title)}
       />
       <Items label="Dependencies" items={impact.affectedDependencies} />
-      {impact.unchanged ? (
-        <p role="status">Current combined workflow in this draft.</p>
-      ) : (
+      {!impact.unchanged && (
         <>
           <p>
-            Approval updates your draft. Client agreement requires a separate
-            review. The rehearsal is illustrative.
+            This saves both choices and payment timing in one draft revision.
+            Client agreement requires a separate review.
           </p>
           <Button disabled={busy} onClick={submit}>
             {busy ? "Saving…" : "Approve combined workflow"}
@@ -302,6 +310,13 @@ export function ProjectFlow({
   const [before, timing] = useState(saved?.combinedTiming === "before");
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => heading.current?.focus({ preventScroll: true }), []);
+  const choices = useRef<HTMLHeadingElement>(null);
+  const journey = useRef<HTMLDivElement>(null);
+  const impact = useRef<HTMLHeadingElement>(null);
+  function go(target: HTMLElement | null) {
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView?.({ block: "start" });
+  }
   const flow = p && workflow(p, s);
   const pair = p && flow && partner(p, flow);
   const main = flow && { flow, option: selectOption(flow, id) };
@@ -314,7 +329,7 @@ export function ProjectFlow({
   const hasPair =
     s.simulationType === "payment" || s.simulationType === "booking";
   return (
-    <div className={base.root}>
+    <div className={base.root + " " + c.project}>
       <header>
         <div className={base.kicker}>
           <GitBranch size={16} />
@@ -337,7 +352,9 @@ export function ProjectFlow({
         {p && main && (
           <div className={c.grid}>
             <div className={c.left}>
-              <h3 className={c.sectionTitle}>Workflow choices</h3>
+              <h3 ref={choices} tabIndex={-1} className={c.sectionTitle}>
+                Workflow choices
+              </h3>
               <Choice pick={main} change={choose} />
               {pair ? (
                 <label className={c.link}>
@@ -346,7 +363,14 @@ export function ProjectFlow({
                     checked={linked}
                     onChange={(e) => link(e.target.checked)}
                   />
-                  Try together with {pair.requirement.title}
+                  <span>
+                    Try together with {pair.requirement.title}
+                    <small>
+                      {linked
+                        ? "Both choices now share one preview."
+                        : "See how booking and payment affect each other."}
+                    </small>
+                  </span>
                 </label>
               ) : (
                 hasPair && (
@@ -372,35 +396,52 @@ export function ProjectFlow({
                   </select>
                 </label>
               )}
-              {extra && !route ? (
-                <p className={c.warning} role="alert">
-                  These steps can’t be played together. Pick a different option
-                  or uncheck “Try together” to run one workflow.
+              {extra && route?.canChooseTiming && (
+                <p className={c.hint} role="status">
+                  {route.before
+                    ? "Try rejecting a paid booking to see the refund steps."
+                    : "Staff decide first. A declined request costs the customer nothing."}
                 </p>
-              ) : route?.conflict ? (
-                <p className={c.warning} role="alert">
-                  Instant booking confirms immediately, but this payment option
-                  needs staff approval. Choose reviewed booking, a different
-                  payment option or unlink the workflows.
-                </p>
-              ) : route ? (
-                <ProjectRun
-                  key={JSON.stringify([
-                    p.revision,
-                    ...picks.map((x) => x.option.id),
-                    route.before,
-                  ])}
-                  plan={route}
-                />
-              ) : (
-                <Prototype
-                  alternative={main.option}
-                  context={s.projectContext}
-                />
               )}
+              <div
+                ref={journey}
+                className={c.journey}
+                role="group"
+                aria-label="Interactive preview"
+                tabIndex={-1}
+              >
+                {extra && !route ? (
+                  <p className={c.warning} role="alert">
+                    These steps can’t be played together. Pick a different
+                    option or uncheck “Try together” to run one workflow.
+                  </p>
+                ) : route?.conflict ? (
+                  <p className={c.warning} role="alert">
+                    Instant booking confirms immediately, but this payment
+                    option needs staff approval. Choose reviewed booking, a
+                    different payment option or unlink the workflows.
+                  </p>
+                ) : route ? (
+                  <ProjectRun
+                    key={JSON.stringify([
+                      p.revision,
+                      ...picks.map((x) => x.option.id),
+                      route.before,
+                    ])}
+                    plan={route}
+                  />
+                ) : (
+                  <Prototype
+                    alternative={main.option}
+                    context={s.projectContext}
+                  />
+                )}
+              </div>
             </div>
             <aside className={c.side} aria-label="Project impact">
-              <h3 className={c.sectionTitle}>Scope impact</h3>
+              <h3 ref={impact} tabIndex={-1} className={c.sectionTitle}>
+                Scope impact
+              </h3>
               <ClientFeedback
                 projectId={p.id}
                 revision={p.revision}
@@ -425,26 +466,48 @@ export function ProjectFlow({
             </aside>
           </div>
         )}
+        <div className={c.tools}>
+          <Button variant="ghost" onClick={exit}>
+            <ArrowLeft />
+            Single workflow
+          </Button>
+          <Button variant="ghost" onClick={sample}>
+            Try sample scenarios
+          </Button>
+          {extra && (
+            <Button
+              variant="outline"
+              onClick={() => {
+                link(false);
+                go(choices.current);
+              }}
+            >
+              Unlink workflows
+            </Button>
+          )}
+          {main && !extra && (
+            <Button variant="outline" onClick={() => review(main.option.id)}>
+              Review this choice
+            </Button>
+          )}
+        </div>
       </div>
-      <footer>
-        <Button variant="ghost" onClick={exit}>
-          <ArrowLeft />
-          Single workflow
-        </Button>
-        <Button variant="ghost" onClick={sample}>
-          Try sample scenarios
-        </Button>
-        {extra && (
-          <Button variant="outline" onClick={() => link(false)}>
-            Unlink workflows
+      {main && (
+        <nav className={c.shortcuts} aria-label="Jump to section">
+          <Button variant="ghost" onClick={() => go(choices.current)}>
+            <SlidersHorizontal />
+            Choices
           </Button>
-        )}
-        {main && !extra && (
-          <Button variant="outline" onClick={() => review(main.option.id)}>
-            Review this choice
+          <Button onClick={() => go(journey.current)}>
+            <Play />
+            Preview
           </Button>
-        )}
-      </footer>
+          <Button variant="ghost" onClick={() => go(impact.current)}>
+            <ChartNoAxesColumn />
+            Scope impact
+          </Button>
+        </nav>
+      )}
     </div>
   );
 }
