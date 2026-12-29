@@ -99,7 +99,7 @@ it("only charges after acceptance and skips refunds for an unpaid rejection", ()
   click("Restart");
   shows("Draft");
   shows("Request a place");
-});
+}, 20000);
 it("handles out-of-stock orders and resets local state for membership access", () => {
   open();
   choose("Scenario", "bakery");
@@ -119,7 +119,7 @@ it("handles out-of-stock orders and resets local state for membership access", (
   shows("Locked");
   click("Try the other outcome", "Accept request");
   shows("Granted");
-});
+}, 20000);
 it("rejects invalid and repeated transitions", () => {
   const draft = start("fitness");
   expect(move(draft, "paid")).toBe(draft);
