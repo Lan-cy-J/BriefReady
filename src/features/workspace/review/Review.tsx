@@ -130,6 +130,9 @@ function ReviewSheet({
     (i) => vote(record, i.id) === "approved",
   ).length;
   const disabled = busy || !name.trim();
+  const preview = (
+    <WorkflowReplay key={record.created} workflows={b.workflows} />
+  );
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-3">
@@ -166,6 +169,7 @@ function ReviewSheet({
         </>
       )}
       <h1>{b.title}</h1>
+      {!owner && preview}
       <p className="whitespace-pre-wrap">{b.objective}</p>
       <div className="border-y border-[var(--border)] py-3" role="status">
         <b>
@@ -263,7 +267,7 @@ function ReviewSheet({
           </section>
         );
       })}
-      <WorkflowReplay key={record.created} workflows={b.workflows} />
+      {owner && preview}
       <h2>Scope & decisions</h2>
       {b.items.map((i) => {
         const status = vote(record, i.id);
