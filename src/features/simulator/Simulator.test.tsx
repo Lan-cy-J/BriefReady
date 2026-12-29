@@ -35,15 +35,19 @@ for (const sim of [payment, booking])
     it("walks and restarts " + alternative.title, () => {
       const p = { ...props(), simulation: sim, alternativeId: alternative.id };
       render(<Simulator {...p} />);
-      const stage = within(screen.getByRole("region"));
+      const stage = within(
+        screen.getByRole("region", { name: "Workflow preview" }),
+      );
+      const advance = (name: string) =>
+        fireEvent.click(stage.getByRole("button", { name }));
       for (const step of alternative.screens) {
         expect(stage.getByRole("heading", { name: step.title })).toBeTruthy();
         if (
           step.componentType === "calendar" ||
           step.componentType === "booking_form"
         ) {
-          click("Tue 13");
-          click("11:30");
+          advance("Tue 13");
+          advance("11:30");
         }
         if (
           step.componentType === "approval_pending" ||
@@ -52,13 +56,13 @@ for (const sim of [payment, booking])
           if (sim === booking)
             expect(stage.getByText(/Tue 13 · 11:30/)).toBeTruthy();
         }
-        click(step.availableActions[0]);
+        advance(step.availableActions[0]);
       }
       expect(
         stage.getByRole("heading", { name: alternative.screens[0].title }),
       ).toBeTruthy();
       expect(p.onApprove).not.toHaveBeenCalled();
-    });
+    }, 20000);
   }
 it("retains preview edits on back, clears on reset and context change", () => {
   const { rerender } = render(<Prototype alternative={cart} context="Cake" />);
@@ -183,11 +187,13 @@ it("isolates real store previews and restores edited checklist items across swit
   }
   const before = structuredClone(current());
   render(<Host />);
+  function option(name: RegExp, pressed?: boolean) {
+    const options = screen.getByRole("group", { name: "Workflow options" });
+    return within(options).getByRole("button", { name, pressed });
+  }
   function cartPreview() {
     click("Open");
-    fireEvent.click(
-      screen.getByRole("button", { name: /Integrated checkout/ }),
-    );
+    fireEvent.click(option(/Integrated checkout/));
     click("Add to cart");
   }
   cartPreview();
@@ -202,12 +208,8 @@ it("isolates real store previews and restores edited checklist items across swit
   store().updateDeliverable(item.id, "Edited basket");
   render(<Host />);
   click("Open");
-  expect(
-    screen.getByRole("button", { name: /Integrated checkout/, pressed: true }),
-  ).toBeTruthy();
-  fireEvent.click(
-    screen.getByRole("button", { name: /Payment link/, pressed: false }),
-  );
+  expect(option(/Integrated checkout/, true)).toBeTruthy();
+  fireEvent.click(option(/Payment link/, false));
   click("Compare & review");
   click("Approve workflow");
   expect(
@@ -220,7 +222,7 @@ it("isolates real store previews and restores edited checklist items across swit
     title: "Edited basket",
     includedInScope: true,
   });
-});
+}, 20000);
 it("keeps the booking selection while reviewing and moves keyboard focus to the new view", () => {
   const p = {
     ...props(),

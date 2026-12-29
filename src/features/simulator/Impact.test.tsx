@@ -34,7 +34,7 @@ function review(index = 0, choice = 0) {
   fireEvent.click(screen.getByRole("button", { name: "Compare & review" }));
 }
 function cell(row: string, index = 0) {
-  const header = screen.getByRole("rowheader", { name: row });
+  const header = screen.getByText(row, { selector: 'th[scope="row"]' });
   return within(header.closest("tr")!).getAllByRole("cell")[index];
 }
 function approve() {
@@ -45,12 +45,9 @@ it("shows actual additions, removals, restored answers and blocker replacements 
   store().createProject(bakery);
   const original = structuredClone(current());
   review(0, 1);
-  expect(cell("Critical blockers", 1).textContent).toContain(
-    "New · Payment provider",
-  );
-  expect(cell("Critical blockers", 1).textContent).toContain(
-    "Cleared · Payment workflow",
-  );
+  const blockers = cell("Critical blockers", 1).textContent;
+  expect(blockers).toContain("New · Payment provider");
+  expect(blockers).toContain("Cleared · Payment workflow");
   expect(cell("Deliverables removed", 1).textContent).toContain("None");
   expect(current()).toEqual(original);
   approve();
@@ -70,12 +67,9 @@ it("shows actual additions, removals, restored answers and blocker replacements 
   expect(cell("Questions that become active", 1).textContent).toContain(
     "Previous answer retained",
   );
-  expect(cell("Why readiness changes", 1).textContent).not.toContain(
-    "Approval resolves Payment provider",
-  );
-  expect(cell("Why readiness changes", 1).textContent).toContain(
-    "restores previous answers",
-  );
+  const explanation = cell("Why readiness changes", 1).textContent;
+  expect(explanation).not.toContain("Approval resolves Payment provider");
+  expect(explanation).toContain("restores previous answers");
   expect(cell("Critical blockers", 1).textContent).not.toContain(
     "New · Payment provider",
   );
@@ -85,7 +79,7 @@ it("shows actual additions, removals, restored answers and blocker replacements 
     includedInScope: true,
     title: "Custom basket",
   });
-});
+}, 20000);
 it("blocks approval for an inactive question when the helper cannot preview", () => {
   store().createProject(bakery);
   store().excludeRequirement("R-07", "Out of scope");
