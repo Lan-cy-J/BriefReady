@@ -152,8 +152,17 @@ it("reverses timing without erasing answers or imposing rejection refunds on unp
   const p = paired();
   const first = applyCombinedWorkflow(p, selection(p));
   const q = first.questions.find((x) => x.question.includes("rejected paid"))!;
+  const general = first.questions.find(
+    (x) => x.question === "Who processes refunds?",
+  )!;
+  expect(q.question).toContain("who authorizes");
+  answer(first, general.id, "Payments team");
   answer(first, q.id, "Staff assess each case");
   const after = applyCombinedWorkflow(first, selection(first, "after"));
+  expect(after.questions.find((x) => x.id === general.id)).toMatchObject({
+    status: "answered",
+    answer: "Payments team",
+  });
   expect(after.questions.find((x) => x.id === q.id)?.status).toBe("inactive");
   expect(
     after.questions.some(
