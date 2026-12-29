@@ -131,6 +131,7 @@ export function coverDecisions(data: Extraction, source: string) {
     /\b(?:website|app|platform|portal|store)\b/i.test(source);
   if (!(design || substantial || contentProject || webProject)) return;
   if (
+    !rows.some((r) => r.category === "deadline" && r.quote) &&
     !/\b(?:no (?:fixed )?(?:deadline|timeline|rush)|flexible (?:launch|timing|timeline|deadline)|(?:timeline|deadline|timing|schedule) (?:is )?flexible|whenever|by \d+|by (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*|within \d+ (?:days?|weeks?|months?)|20\d\d-\d\d-\d\d)\b/i.test(
       source,
     )

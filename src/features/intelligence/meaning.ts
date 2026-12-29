@@ -3,6 +3,7 @@ import { locate } from "@/shared/contracts";
 import type { Extraction } from "./extraction";
 import { EvidenceError, resolveEvidence } from "./evidence";
 import { normal } from "@/shared/domain/followUp";
+import { explicitDeadline } from "./timing";
 
 const preference =
   /\b(modern|premium|simple|user[- ]friendly|professional|intuitive|easy to use|asap|quickly|pretty soon)\b/i;
@@ -50,6 +51,18 @@ export function validateMeaning(
         onRecovery?.();
       }
       checkMeaning(row, source);
+      const deadline = explicitDeadline(source, row);
+      if (
+        deadline &&
+        !data.requirements.some(
+          (other) => other !== row && normal(other.title) === normal(deadline),
+        )
+      ) {
+        row.status = "confirmed";
+        row.title = row.description = deadline;
+        row.category = "deadline";
+        row.question = null;
+      }
     } catch (error) {
       if (
         !(error instanceof EvidenceError) ||
