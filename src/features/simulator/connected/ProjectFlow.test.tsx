@@ -230,3 +230,27 @@ it("preserves an explicit selection over the saved booking when opening the conn
   expect(screen.getByDisplayValue("Instant booking")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Reserve time" })).toBeTruthy();
 });
+
+it("jumps between choices, preview and impact without losing a step or saving", () => {
+  const props = open(paired());
+  const initial = structuredClone(active());
+  fireEvent.click(screen.getByLabelText(/Try together with Booking rules/));
+  click("Preview");
+  expect(document.activeElement?.getAttribute("aria-label")).toBe(
+    "Interactive preview",
+  );
+  expect(screen.getByRole("alert").textContent).toContain("Instant booking");
+  choose("Booking rules", "review");
+  click("Preview", "Send for staff review", "Scope impact");
+  expect(screen.getByRole("region", { name: "Combined scope" })).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "Approve combined workflow" }),
+  ).toBeTruthy();
+  expect(document.activeElement?.textContent).toBe("Scope impact");
+  click("Choices");
+  expect(document.activeElement?.textContent).toBe("Workflow choices");
+  click("Preview", "Reject request");
+  expect(screen.getByText(/No charge or refund/)).toBeTruthy();
+  expect(active()).toEqual(initial);
+  expect(props.onApprove).not.toHaveBeenCalled();
+}, 30000);
