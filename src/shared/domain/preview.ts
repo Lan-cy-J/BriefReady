@@ -10,6 +10,15 @@ export function differences(before: Project, after: Project) {
   const next = includedDeliverables(after);
   return {
     current: readiness(before.requirements),
+    deactivatedRequirements: added(
+      after.requirements.filter(activeRequirement),
+      before.requirements.filter(activeRequirement),
+    ),
+    inactiveQuestions: added(
+      after.questions.filter((q) => q.status !== "inactive"),
+      before.questions.filter((q) => q.status !== "inactive"),
+    ),
+    resolvedRisks: added(activeRisks(after), activeRisks(before)),
     projected: readiness(after.requirements),
     addedDeliverables: added(old, next),
     removedDeliverables: added(next, old),

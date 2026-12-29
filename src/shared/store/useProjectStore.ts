@@ -2,6 +2,7 @@ import { create } from "zustand";
 import {
   project,
   type Project,
+  type CombinedSelection,
   type ProjectUIState,
   type Requirement,
   type Deliverable,
@@ -25,6 +26,8 @@ import {
   finishReview,
 } from "@/shared/domain/exclusions";
 import { answer } from "@/shared/domain/decisions";
+import { currentAlternative } from "../domain/workflowOptions";
+import { applyCombinedWorkflow } from "../domain/combined";
 import { currentScope, syncObjective } from "@/shared/domain/scope";
 import { reconcile } from "@/shared/domain/dependencies";
 import { activeProject } from "./selectors";
@@ -89,6 +92,10 @@ interface Store {
   selectSimulationAlternative: Select;
   previewWorkflowImpact: () => ReturnType<typeof projectImpact>;
   approveWorkflow: () => void;
+  approveCombinedWorkflow: (
+    selection: CombinedSelection,
+    signal?: AbortSignal,
+  ) => Promise<void>;
   addDeliverable: (d: Deliverable) => void;
   updateDeliverable: Edit;
   toggleDeliverable: Select;
@@ -492,7 +499,11 @@ export const useProjectStore = create<Store>((set, get) => {
     openSimulator(id) {
       const s = active()?.simulations.find((s) => s.id === id);
       if (s)
-        ui({ activeSimulationId: id, alternativeId: s.alternatives[0].id });
+        ui({
+          activeSimulationId: id,
+          alternativeId: (currentAlternative(active()!, s) ?? s.alternatives[0])
+            .id,
+        });
     },
     closeSimulator,
     selectSimulationAlternative: (alternativeId) => ui({ alternativeId }),
@@ -535,6 +546,52 @@ export const useProjectStore = create<Store>((set, get) => {
       set((state) => ({
         projects: state.projects.map((x) => (x.id === p.id ? next : x)),
       }));
+    },
+    async approveCombinedWorkflow(selection, signal) {
+      const current = active();
+      if (!current) throw Error("Reopen the project.");
+      const next = applyCombinedWorkflow(current, selection, now());
+      if (next.revision === current.revision) return;
+      const commit = () => {
+        signal?.throwIfAborted();
+        const state = get();
+        if (active() !== current || state.storageError || state.conflict)
+          throw Error(
+            "Draft changed or storage unavailable. Reload and review again.",
+          );
+        const projects = state.projects.map((x) => (x === current ? next : x));
+        // Save under the same lock as ordinary edits, before publishing to
+        // subscribers. A failed write leaves the entire in-memory draft intact.
+        if (state.hydrated) {
+          const merged = mergeChanges(
+            restore(localStorage.getItem(key)),
+            state.projects,
+            projects,
+          );
+          if (!merged)
+            throw Error(
+              "Draft changed in another tab. Reload before approving.",
+            );
+          localStorage.setItem(key, serialize(merged));
+        }
+        syncing = true;
+        try {
+          set({
+            projects,
+            ui: {
+              ...state.ui,
+              clarification: undefined,
+              activePanel: "Brief",
+              activeSimulationId: undefined,
+              alternativeId: undefined,
+            },
+          });
+        } finally {
+          syncing = false;
+        }
+      };
+      if (get().hydrated) await navigator.locks.request(key, commit);
+      else commit();
     },
     approveWorkflow() {
       const s = simulation(),
