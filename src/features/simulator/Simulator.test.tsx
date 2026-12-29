@@ -202,6 +202,12 @@ it("isolates real store previews and restores edited checklist items across swit
   store().updateDeliverable(item.id, "Edited basket");
   render(<Host />);
   click("Open");
+  expect(
+    screen.getByRole("button", { name: /Integrated checkout/, pressed: true }),
+  ).toBeTruthy();
+  fireEvent.click(
+    screen.getByRole("button", { name: /Payment link/, pressed: false }),
+  );
   click("Compare & review");
   click("Approve workflow");
   expect(
