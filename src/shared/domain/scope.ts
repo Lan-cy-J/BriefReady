@@ -30,7 +30,23 @@ export function includedDeliverables(p: Project) {
             .filter(
               (r) => active.has(r.id) && d.relatedRequirementIds.includes(r.id),
             )
-            .map((r) => r.capabilityId)
+            .map((r) => {
+              // Old drafts can link booking rules to the entire site. Booking
+              // details never replace the site itself in the checklist.
+              const parent = p.requirements.find(
+                (x) => x.id === r.capabilityId,
+              );
+              if (
+                parent &&
+                /\b(?:web\s*site|site|app|application)\b/i.test(parent.title) &&
+                p.simulations.some(
+                  (s) =>
+                    s.requirementId === r.id && s.simulationType === "booking",
+                )
+              )
+                return undefined;
+              return r.capabilityId;
+            })
         : [],
     ),
   );

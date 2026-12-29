@@ -405,3 +405,25 @@ it("keeps model numbering out of interpretation and generated follow-ups", () =>
     ]),
   ).not.toMatch(/Q-08|R-17|Question 4|Q-07/);
 });
+
+it("links a single class time to booking instead of the whole website", () => {
+  const p = buildProject(
+    "We need a website for a yoga studio. Customers should book a class time.",
+    {
+      ...data,
+      requirements: [
+        {
+          ...row("Yoga studio website", "website for a yoga studio"),
+          deliverable: true,
+        },
+        row("Class time booking", "book a class time"),
+        row("Booking confirmation", null, "Approve bookings?", "booking", 1),
+      ],
+    },
+  );
+  const booking = p.requirements.find((r) => r.title === "Class time booking")!;
+  expect(
+    p.requirements.find((r) => r.title === "Booking confirmation")
+      ?.capabilityId,
+  ).toBe(booking.id);
+});

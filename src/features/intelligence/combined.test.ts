@@ -248,3 +248,23 @@ it("keeps an agreed link snapshot while checkout survives revision, booking appr
   expect(review).toEqual(old);
   expect(review.brief.workflows[0].alternativeId).toBe("link");
 });
+
+it("preserves the website checklist in older drafts with a mislinked booking", async () => {
+  const draft = paired();
+  const booking = draft.simulations.find(
+    (s) => s.simulationType === "booking",
+  )!;
+  draft.requirements.find((r) => r.id === booking.requirementId)!.capabilityId =
+    draft.requirements[0].id;
+  store().createProject(draft);
+  const input = selection(current());
+  const impact = previewCombinedWorkflowImpact(current(), input);
+  expect(impact.removedDeliverables.map((d) => d.title)).not.toContain(
+    "Bakery website",
+  );
+  await store().approveCombinedWorkflow(input);
+  const saved = restore(serialize([current()]))[0];
+  expect(snapshot(saved).deliverables).toContain("Bakery website");
+  expect(brief(saved)).toContain("[ ] Bakery website");
+  expect(snapshot(saved).deliverables).toContain("Booking request queue");
+});

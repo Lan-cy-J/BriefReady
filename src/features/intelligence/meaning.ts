@@ -307,7 +307,7 @@ const workflows = [
     type: "booking",
     subject: /\b(bookings?|reservations?|appointments?)\b/i,
     evidence:
-      /\b(book (?:a |an )?(?:sessions?|appointments?|slots?|classes?|visits?|rooms?|tickets?)|make reservations?)\b/i,
+      /\b(book (?:a |an )?(?:sessions?|appointments?|slots?|class(?:es)?|visits?|rooms?|tickets?)|make reservations?)\b/i,
     choice: /instant|manual|approval|automatically confirm/i,
     title: "Booking approval",
     text: "Should bookings be confirmed instantly or reviewed before confirmation?",
